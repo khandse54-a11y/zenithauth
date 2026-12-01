@@ -1886,7 +1886,7 @@ const server = http.createServer(async (req, res) => {
       const planId = parseInt(body.plan_id || '1', 10);
       const expiry = body.expiry_date || body.expiry || new Date(Date.now() + 30 * 86400000).toISOString().split('T')[0];
       const hwidLock = body.hwid_lock !== undefined ? (body.hwid_lock ? 1 : 0) : 1;
-      const allowedDevices = parseInt(body.allowed_devices || body.multi_hwid || '1', 10);
+      const allowedDevices = hwidLock ? 1 : 999999;
       const generateToken = !!body.generate_token;
 
       if (!username) {
@@ -3856,7 +3856,7 @@ const server = http.createServer(async (req, res) => {
         });
       }
 
-      const { bot_token, client_id, channel_id, enabled, app_id, start_now } = await parseJsonBody(req);
+      const { bot_token, client_id, channel_id, bot_owner_id, enabled, app_id, start_now } = await parseJsonBody(req);
       const targetApp = app_id || user.app_id || 1;
 
       const existing = db.prepare(`SELECT id FROM integrations WHERE user_id = ? AND app_id = ? AND type = 'discord_bot'`).get(user.id, targetApp);
@@ -3866,15 +3866,16 @@ const server = http.createServer(async (req, res) => {
           SET bot_token = coalesce(?, bot_token),
               client_id = coalesce(?, client_id),
               channel_id = coalesce(?, channel_id),
+              bot_owner_id = coalesce(?, bot_owner_id),
               enabled = coalesce(?, enabled),
               updated_at = datetime('now')
           WHERE id = ?
-        `).run(bot_token, client_id, channel_id, enabled !== undefined ? (enabled ? 1 : 0) : 1, existing.id);
+        `).run(bot_token, client_id, channel_id, bot_owner_id !== undefined ? bot_owner_id : null, enabled !== undefined ? (enabled ? 1 : 0) : 1, existing.id);
       } else {
         db.prepare(`
-          INSERT INTO integrations (user_id, app_id, type, bot_token, client_id, channel_id, enabled)
-          VALUES (?, ?, 'discord_bot', ?, ?, ?, ?)
-        `).run(user.id, targetApp, bot_token || '', client_id || '', channel_id || '', enabled ? 1 : 0);
+          INSERT INTO integrations (user_id, app_id, type, bot_token, client_id, channel_id, bot_owner_id, enabled)
+          VALUES (?, ?, 'discord_bot', ?, ?, ?, ?, ?)
+        `).run(user.id, targetApp, bot_token || '', client_id || '', channel_id || '', bot_owner_id || '', enabled ? 1 : 0);
       }
 
       // If user requested to start now or auto-start is enabled
