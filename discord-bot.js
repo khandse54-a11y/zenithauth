@@ -230,7 +230,7 @@ function buildSlashCommands() {
 
   // --- 🔑 User & License Management (Public Output) ---
 
-  // 17. /create-user username:<user> days:<days> password:<pass> hwid:<true/false> [allowed_devices] [client-name] [app]
+  // 17. /create-user username:<user> days:<days> password:<pass> hwid:<true/false> [client-name] [app]
   commands.push(
     new SlashCommandBuilder()
       .setName('create-user')
@@ -238,8 +238,7 @@ function buildSlashCommands() {
       .addStringOption(opt => opt.setName('username').setDescription('Account username').setRequired(true))
       .addStringOption(opt => opt.setName('password').setDescription('Account password').setRequired(true))
       .addIntegerOption(opt => opt.setName('days').setDescription('Subscription days').setRequired(true))
-      .addBooleanOption(opt => opt.setName('hwid').setDescription('Lock to first hardware device?').setRequired(true))
-      .addIntegerOption(opt => opt.setName('allowed_devices').setDescription('Allowed concurrent devices (default: 1)').setRequired(false))
+      .addBooleanOption(opt => opt.setName('hwid').setDescription('ON = 1 Device only, OFF = Unlimited Devices').setRequired(true))
       .addStringOption(opt => opt.setName('client-name').setDescription('Client reference name').setRequired(false))
       .addStringOption(opt => opt.setName('app').setDescription('Target application').setAutocomplete(true).setRequired(false))
   );
@@ -783,10 +782,33 @@ async function handleSelectMenuInteraction(interaction, ownerUserId = null) {
 /**
  * Main Slash Commands Router
  */
+function isAuthorizedBotOrServerOwner(interaction, activeOwnerId) {
+  if (interaction.guild && interaction.guild.ownerId === interaction.user.id) {
+    return true;
+  }
+  try {
+    const rows = db.prepare("SELECT bot_owner_id FROM integrations WHERE user_id = ? AND type = 'discord_bot' AND bot_owner_id != ''").all(activeOwnerId);
+    for (const r of rows) {
+      const ids = String(r.bot_owner_id || '').split(',').map(s => s.trim()).filter(Boolean);
+      if (ids.includes(interaction.user.id)) return true;
+    }
+  } catch {}
+  return false;
+}
+
 async function handleSlashCommand(interaction, ownerUserId = null, botClient = null) {
   const { commandName, options, guildId, channelId, user, guild } = interaction;
   const activeOwnerId = Number(ownerUserId) || getBotOwnerUserId();
   const activeClient = botClient || interaction.client;
+
+  if (commandName !== 'help' && commandName !== 'ping') {
+    if (!isAuthorizedBotOrServerOwner(interaction, activeOwnerId)) {
+      return interaction.reply({
+        content: '❌ **Access Denied:** Only the **Server Owner** or configured **Bot Owner ID** can use this command.',
+        ephemeral: true
+      });
+    }
+  }
 
   // --- 1. /help ---
   if (commandName === 'help') {
@@ -1364,13 +1386,13 @@ async function handleSlashCommand(interaction, ownerUserId = null, botClient = n
     });
   }
 
-  // --- 20. /create-user username:<user> days:<days> password:<pass> hwid:<true/false> [allowed_devices] [client-name] [app] ---
+  // --- 20. /create-user username:<user> days:<days> password:<pass> hwid:<true/false> [client-name] [app] ---
   if (commandName === 'create-user') {
     const username = options.getString('username').trim();
     const password = options.getString('password').trim();
     const days = options.getInteger('days');
     const hwidLock = options.getBoolean('hwid') ? 1 : 0;
-    const allowedDevices = Math.max(1, options.getInteger('allowed_devices') || 1);
+    const allowedDevices = hwidLock ? 1 : 999999;
     const clientName = options.getString('client-name') || 'Customer';
     const appArg = options.getString('app');
 
@@ -1406,8 +1428,7 @@ async function handleSlashCommand(interaction, ownerUserId = null, botClient = n
         { name: '🔒 Password', value: `||${password}||`, inline: true },
         { name: '⏱️ Duration', value: `${days} Days`, inline: true },
         { name: '📅 Expiry Date', value: `\`${expiry}\``, inline: true },
-        { name: '💻 HWID Binding', value: hwidLock ? '✅ Locked' : '❌ Open', inline: true },
-        { name: '📱 Allowed Devices', value: `\`${allowedDevices}\``, inline: true },
+        { name: '💻 HWID Binding', value: hwidLock ? '✅ ON (1 Device Only)' : '❌ OFF (Unlimited Devices)', inline: true },
         { name: '🏷️ Client Tag', value: clientName, inline: true },
         { name: '📱 Application', value: `${app.name} (ID: ${app.id})`, inline: true }
       )
