@@ -1799,10 +1799,14 @@ const ZenithApp = {
   /* ====================================================================
      6. PAGE 3: APPLICATION CLIENT USERS (SOFTWARE CLIENT END-USERS)
      ==================================================================== */
-  async renderUsers(container) {
-    const res = await fetch('/api/users?app_id=' + this.activeAppId);
-    const data = res.ok ? await res.json() : { users: [] };
+  async renderUsers(container, page = 1) {
+    const limit = 10;
+    const res = await fetch(`/api/users?app_id=${this.activeAppId}&page=${page}&limit=${limit}`);
+    const data = res.ok ? await res.json() : { users: [], total: 0, page: 1, limit };
     const users = data.users || [];
+    const total = data.total || users.length;
+    const currentPage = data.page || page;
+    const totalPages = Math.max(1, Math.ceil(total / limit));
     const activeApp = this.apps.find(a => a.id === this.activeAppId) || { name: 'Active Application' };
 
     container.innerHTML = `
@@ -1829,7 +1833,7 @@ const ZenithApp = {
                 <th>Client Username</th>
                 <th>Subscription / Tier</th>
                 <th>Hardware ID (HWID)</th>
-                <th>Allowed Devices</th>
+                <th>HWID Mode</th>
                 <th>Expiry Date</th>
                 <th>Status</th>
                 <th>Actions</th>
@@ -1848,12 +1852,12 @@ const ZenithApp = {
                   <td>
                     <div style="display:flex; align-items:center; gap:6px;">
                       <code style="font-size:11px; color:#a5b4fc; background:#181822; padding:3px 8px; border-radius:4px; border:1px solid #282838;">
-                        ${u.hwid ? (u.hwid.length > 20 ? u.hwid.substring(0, 18) + '...' : u.hwid) : 'Unbound (1st login locks)'}
+                        ${u.hwid ? (u.hwid.length > 20 ? u.hwid.substring(0, 18) + '...' : u.hwid) : (u.hwid_lock ? 'Unbound (1st login locks)' : 'Unlimited Devices')}
                       </code>
                     </div>
                   </td>
                   <td>
-                    <span style="font-size:12px; color:#cbd5e1;">${u.allowed_devices || 1} Device${(u.allowed_devices || 1) > 1 ? 's' : ''}</span>
+                    <span class="badge badge-${u.hwid_lock ? 'info' : 'success'}" style="font-size:11px;">${u.hwid_lock ? '1 Device (HWID ON)' : 'Unlimited (HWID OFF)'}</span>
                   </td>
                   <td style="color:#929292; font-size:12.5px;">
                     ${u.expiry_date || 'Lifetime'}
@@ -1881,6 +1885,20 @@ const ZenithApp = {
               `).join('') : `<tr><td colspan="7" style="text-align:center; padding:32px; color:#6b7280;">No client software users found for this application. Click <strong>+ Add Client User</strong> to create your first client.</td></tr>`}
             </tbody>
           </table>
+        </div>
+
+        <div style="display:flex; justify-content:space-between; align-items:center; padding-top:14px; margin-top:12px; border-top:1px solid var(--border-color); flex-wrap:wrap; gap:10px;">
+          <div style="font-size:12px; color:var(--text-secondary);">
+            Page <strong style="color:#fff;">${currentPage}</strong> of <strong style="color:#fff;">${totalPages}</strong> • Total <strong style="color:#58dff7;">${total}</strong> users
+          </div>
+          <div style="display:flex; gap:8px;">
+            <button class="btn btn-secondary btn-sm" ${currentPage <= 1 ? 'disabled style="opacity:0.45; cursor:not-allowed;"' : ''} onclick="ZenithApp.renderUsers(document.getElementById('content-container'), ${currentPage - 1})">
+              ← Previous Page
+            </button>
+            <button class="btn btn-primary btn-sm" ${currentPage >= totalPages ? 'disabled style="opacity:0.45; cursor:not-allowed;"' : ''} onclick="ZenithApp.renderUsers(document.getElementById('content-container'), ${currentPage + 1})">
+              Next Page →
+            </button>
+          </div>
         </div>
       </div>
     `;
@@ -2633,7 +2651,7 @@ const ZenithApp = {
 
               <!-- Checkbox: HWID Affected (Lock to Device) -->
               <div style="display:flex; align-items:center; justify-content:space-between; padding-top:4px;">
-                <span style="font-size:13px; color:#e5e7eb; font-weight:500;">HWID Affected (Lock to Device)</span>
+                <span style="font-size:13px; color:#e5e7eb; font-weight:500;">HWID Affected (ON = 1 Device, OFF = Unlimited)</span>
                 <input type="checkbox" id="nu-hwid-affected" checked style="width:16px; height:16px; accent-color:#6366f1; cursor:pointer;" />
               </div>
 
@@ -2641,20 +2659,6 @@ const ZenithApp = {
               <div style="display:flex; align-items:center; justify-content:space-between;">
                 <span style="font-size:13px; color:#e5e7eb; font-weight:500;">Generate Token for this User</span>
                 <input type="checkbox" id="nu-gen-token" style="width:16px; height:16px; accent-color:#6366f1; cursor:pointer;" />
-              </div>
-
-              <!-- Allowed Devices (Multi-HWID) -->
-              <div>
-                <label style="display:block; font-size:11px; font-weight:700; color:#9ca3af; letter-spacing:0.5px; margin-bottom:6px;">
-                  Allowed Devices (Multi-HWID)
-                </label>
-                <select id="nu-allowed-devices" class="form-control" style="background:#18181c; border-color:#2a2a32;">
-                  <option value="1">1 Device (Default)</option>
-                  <option value="2">2 Devices</option>
-                  <option value="3">3 Devices</option>
-                  <option value="5">5 Devices</option>
-                  <option value="999">Unlimited Devices</option>
-                </select>
               </div>
             </div>
 
@@ -2682,7 +2686,6 @@ const ZenithApp = {
       const expiry_date = document.getElementById('nu-expiry-in').value.trim();
       const hwid_lock = document.getElementById('nu-hwid-affected').checked ? 1 : 0;
       const generate_token = document.getElementById('nu-gen-token').checked;
-      const allowed_devices = document.getElementById('nu-allowed-devices').value;
 
       try {
         const res = await fetch('/api/users', {
@@ -2696,7 +2699,6 @@ const ZenithApp = {
             expiry_date,
             hwid_lock,
             generate_token,
-            allowed_devices,
             app_id: this.activeAppId
           })
         });
@@ -3336,6 +3338,10 @@ const ZenithApp = {
               <label class="form-label">Notification Channel ID</label>
               <input type="text" id="discord-channel-id" class="form-control" value="${discord.channel_id || ''}" placeholder="109283746501928375" ${!isSeller ? 'disabled' : ''} />
             </div>
+            <div class="form-group">
+              <label class="form-label">Bot Owner Discord ID (Server Owner + This ID get full bot access)</label>
+              <input type="text" id="discord-bot-owner-id" class="form-control" value="${discord.bot_owner_id || ''}" placeholder="e.g. 109283746501928376" ${!isSeller ? 'disabled' : ''} />
+            </div>
             <div style="display:flex; gap:10px; margin-top:10px; flex-wrap:wrap;">
               <button type="submit" class="btn btn-primary btn-sm" ${!isSeller ? 'disabled' : ''}>
                 Save Discord Settings
@@ -3391,6 +3397,7 @@ const ZenithApp = {
             bot_token: document.getElementById('discord-token').value.trim(),
             client_id: document.getElementById('discord-client-id').value.trim(),
             channel_id: document.getElementById('discord-channel-id').value.trim(),
+            bot_owner_id: document.getElementById('discord-bot-owner-id').value.trim(),
             enabled: 1,
             app_id: this.activeAppId
           })
@@ -4547,8 +4554,12 @@ const ZenithApp = {
 
   // Edit App Modal
   async openEditAppModal(appId) {
-    const app = this.apps.find(a => a.id === appId);
-    if (!app) return;
+    const targetId = Number(appId || this.activeAppId);
+    const app = this.apps.find(a => Number(a.id) === targetId);
+    if (!app) {
+      this.showToast('Application not found', 'danger');
+      return;
+    }
 
     this.openModal(`
       <div class="modal-backdrop" onclick="if(event.target === this) ZenithApp.closeAllModals()">
@@ -4561,11 +4572,11 @@ const ZenithApp = {
             <div class="modal-body" style="display:flex; flex-direction:column; gap:12px;">
               <div class="form-group">
                 <label class="form-label">Application Name</label>
-                <input type="text" id="edit-app-name" class="form-control" value="${app.name}" required />
+                <input type="text" id="edit-app-name" class="form-control" value="${this.escapeHtml(app.name)}" required />
               </div>
               <div class="form-group">
                 <label class="form-label">Version</label>
-                <input type="text" id="edit-app-ver" class="form-control" value="${app.version}" required />
+                <input type="text" id="edit-app-ver" class="form-control" value="${this.escapeHtml(app.version || '1.0.0')}" required />
               </div>
             </div>
             <div class="modal-footer">
@@ -4581,17 +4592,26 @@ const ZenithApp = {
       e.preventDefault();
       const name = document.getElementById('edit-app-name').value.trim();
       const version = document.getElementById('edit-app-ver').value.trim();
+      if (!name) return this.showToast('Application name is required', 'warning');
 
-      const res = await fetch('/api/apps/' + appId, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, version })
-      });
-      if (res.ok) {
-        this.closeAllModals();
-        this.showToast('Application updated', 'success');
-        await this.loadApplications();
-        this.renderApplications(document.getElementById('content-container'));
+      try {
+        const res = await this.authFetch('/api/apps/' + targetId, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name, version })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok) {
+          this.closeAllModals();
+          this.showToast('Application updated to ' + name, 'success');
+          await this.loadApplications();
+          this.renderAuthenticatedLayout();
+          this.navigate(this.currentRoute);
+        } else {
+          this.showToast(data.error || 'Failed to update application', 'danger');
+        }
+      } catch (err) {
+        this.showToast('Network error updating application', 'danger');
       }
     });
   },
