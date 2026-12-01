@@ -4187,11 +4187,15 @@ const server = http.createServer(async (req, res) => {
         }
 
         // HWID auto-lock & verification
+        const cleanUserHwid = (hwid || '').trim();
         if (user.hwid_lock) {
-          if (!user.hwid) {
-            db.prepare("UPDATE app_users SET hwid = ?, ip_address = ?, last_login = datetime('now') WHERE id = ?").run(hwid || 'GENERIC-HWID', clientIp, user.id);
-            user.hwid = hwid;
-          } else if (hwid && user.hwid !== hwid) {
+          const boundHwid = (user.hwid || '').trim();
+          if (!boundHwid || boundHwid === 'GENERIC-HWID') {
+            if (cleanUserHwid) {
+              db.prepare("UPDATE app_users SET hwid = ?, ip_address = ?, last_login = datetime('now') WHERE id = ?").run(cleanUserHwid, clientIp, user.id);
+              user.hwid = cleanUserHwid;
+            }
+          } else if (cleanUserHwid && boundHwid !== cleanUserHwid) {
             return sendJson(res, 200, { success: false, status: false, message: 'HWID mismatch. Reset required in dashboard.' });
           }
         }
@@ -4268,14 +4272,24 @@ const server = http.createServer(async (req, res) => {
           }
         }
 
-        // Activate unused license on first use
+        // Activate unused license on first use, or bind HWID on first real device login
+        const cleanLicHwid = (hwid || '').trim();
         if (lic.status === 'unused') {
           const expDate = new Date(Date.now() + (lic.duration_days || 30) * 86400000).toISOString().split('T')[0];
-          db.prepare(`UPDATE licenses SET status = 'active', activations_count = activations_count + 1, hwid_val = ?, used_by = 'KeyUser', expiry_date = ? WHERE id = ?`).run(hwid || '', expDate, lic.id);
-          lic.hwid_val = hwid;
+          const initialHwid = lic.hwid_bound ? cleanLicHwid : '';
+          db.prepare(`UPDATE licenses SET status = 'active', activations_count = activations_count + 1, hwid_val = ?, used_by = 'KeyUser', expiry_date = ? WHERE id = ?`).run(initialHwid, expDate, lic.id);
+          lic.hwid_val = initialHwid;
           lic.expiry_date = expDate;
-        } else if (lic.hwid_bound && lic.hwid_val && hwid && lic.hwid_val !== hwid) {
-          return sendJson(res, 200, { success: false, status: false, message: 'HWID mismatch on license key' });
+        } else if (lic.hwid_bound) {
+          const boundLicHwid = (lic.hwid_val || '').trim();
+          if (!boundLicHwid || boundLicHwid === 'GENERIC-HWID') {
+            if (cleanLicHwid) {
+              db.prepare(`UPDATE licenses SET hwid_val = ? WHERE id = ?`).run(cleanLicHwid, lic.id);
+              lic.hwid_val = cleanLicHwid;
+            }
+          } else if (cleanLicHwid && boundLicHwid !== cleanLicHwid) {
+            return sendJson(res, 200, { success: false, status: false, message: 'HWID mismatch on license key' });
+          }
         }
 
         const expiryEpoch = lic.expiry_date ? Math.floor(new Date(lic.expiry_date).getTime() / 1000) : Math.floor(Date.now() / 1000) + ((lic.duration_days || 30) * 86400);
@@ -4457,12 +4471,18 @@ const server = http.createServer(async (req, res) => {
       }
 
       // Check Application HWID Lock policy
+      const cleanClientHwid = (hwid || '').trim();
       if (app && app.hwid_lock && user.hwid_lock) {
-        if (!user.hwid) {
-          // Bind user to this HWID upon first login
-          db.prepare('UPDATE app_users SET hwid = ?, ip_address = ?, last_login = datetime(\'now\') WHERE id = ?').run(hwid || 'GENERIC-HWID', clientIp, user.id);
-        } else if (hwid && user.hwid !== hwid) {
-          logAudit(user.id, user.username, 'HWID_MISMATCH', clientIp, req.headers['user-agent'], `Expected ${user.hwid}, got ${hwid}`);
+        const boundUserHwid = (user.hwid || '').trim();
+        if (!boundUserHwid || boundUserHwid === 'GENERIC-HWID') {
+          // Bind user to this HWID upon first real device login
+          if (cleanClientHwid) {
+            db.prepare('UPDATE app_users SET hwid = ?, ip_address = ?, last_login = datetime(\'now\') WHERE id = ?').run(cleanClientHwid, clientIp, user.id);
+          } else {
+            db.prepare('UPDATE app_users SET ip_address = ?, last_login = datetime(\'now\') WHERE id = ?').run(clientIp, user.id);
+          }
+        } else if (cleanClientHwid && boundUserHwid !== cleanClientHwid) {
+          logAudit(user.id, user.username, 'HWID_MISMATCH', clientIp, req.headers['user-agent'], `Expected ${boundUserHwid}, got ${cleanClientHwid}`);
           return sendJson(res, 403, { status: false, message: 'Hardware ID mismatch. Contact your software administrator to reset HWID.' });
         }
       } else {
@@ -4624,8 +4644,17 @@ const server = http.createServer(async (req, res) => {
       if (!lic) return sendJson(res, 404, { valid: false, message: 'License does not exist' });
       if (lic.status === 'revoked') return sendJson(res, 403, { valid: false, message: 'License has been revoked' });
 
-      if (lic.hwid_bound && lic.hwid_val && hwid && lic.hwid_val !== hwid) {
-        return sendJson(res, 403, { valid: false, message: 'HWID mismatch on license key' });
+      const cleanVerifyHwid = (hwid || '').trim();
+      if (lic.hwid_bound) {
+        const boundVerifyHwid = (lic.hwid_val || '').trim();
+        if (!boundVerifyHwid || boundVerifyHwid === 'GENERIC-HWID') {
+          if (cleanVerifyHwid) {
+            db.prepare('UPDATE licenses SET hwid_val = ? WHERE id = ?').run(cleanVerifyHwid, lic.id);
+            lic.hwid_val = cleanVerifyHwid;
+          }
+        } else if (cleanVerifyHwid && boundVerifyHwid !== cleanVerifyHwid) {
+          return sendJson(res, 403, { valid: false, message: 'HWID mismatch on license key' });
+        }
       }
 
       return sendJson(res, 200, {
