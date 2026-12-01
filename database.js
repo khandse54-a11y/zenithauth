@@ -527,6 +527,7 @@ function initDatabase() {
   try { db.exec("ALTER TABLE integrations ADD COLUMN bot_username TEXT DEFAULT '';"); } catch {}
   try { db.exec("ALTER TABLE integrations ADD COLUMN last_error TEXT DEFAULT '';"); } catch {}
   try { db.exec("ALTER TABLE integrations ADD COLUMN auto_start INTEGER DEFAULT 1;"); } catch {}
+  try { db.exec("ALTER TABLE integrations ADD COLUMN bot_owner_id TEXT DEFAULT '';"); } catch {}
 
   // Purge any dummy seed clutter to keep platform completely pristine
   try {
