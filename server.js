@@ -362,6 +362,30 @@ function getAuthUser(req) {
   return user;
 }
 
+// Helper: Resolve Team Membership (Manager / Reseller) assigned applications & limits
+function getTeamAccess(user) {
+  if (!user || (user.role !== 'Manager' && user.role !== 'Reseller')) {
+    return { isTeamMember: false, assignedAppIds: null, permissions: [], keyBalance: 0, teamRecord: null };
+  }
+  const tm = db.prepare('SELECT * FROM team_members WHERE user_id = ? ORDER BY id DESC LIMIT 1').get(user.id);
+  const rawApps = tm && tm.assigned_apps ? String(tm.assigned_apps) : String(user.app_id || '');
+  const assignedAppIds = rawApps
+    .split(',')
+    .map(s => parseInt(s.trim(), 10))
+    .filter(n => !isNaN(n) && n > 0);
+  let permissions = [];
+  try {
+    permissions = tm && tm.permissions_json ? JSON.parse(tm.permissions_json) : [];
+  } catch { permissions = []; }
+  return {
+    isTeamMember: true,
+    assignedAppIds,
+    permissions: Array.isArray(permissions) ? permissions : [],
+    keyBalance: tm ? Number(tm.key_balance || 0) : 0,
+    teamRecord: tm || null
+  };
+}
+
 // Helper: Universal Request Body Parser (JSON + Form-URL-Encoded for KeyAuth clients)
 function parseJsonBody(req) {
   return new Promise((resolve) => {
@@ -1338,6 +1362,8 @@ const server = http.createServer(async (req, res) => {
         remainingDays = Math.max(0, Math.ceil(diff / (1000 * 60 * 60 * 24)));
       }
 
+      const teamAccess = getTeamAccess(user);
+
       return sendJson(res, 200, {
         user: {
           id: user.id,
@@ -1355,6 +1381,9 @@ const server = http.createServer(async (req, res) => {
           status: user.status,
           hwid: user.hwid,
           plan_name: plan.name,
+          assigned_apps: teamAccess.assignedAppIds,
+          blocked_pages: user.role === 'Manager' ? teamAccess.permissions : [],
+          key_balance: teamAccess.keyBalance,
           active_app: {
             ...activeApp,
             owner_id: activeApp.owner_id || user.owner_id
@@ -1482,6 +1511,23 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET' && pathname === '/api/apps') {
       const user = getAuthUser(req);
       if (!user) return sendJson(res, 401, { error: 'Unauthorized' });
+
+      const teamAccess = getTeamAccess(user);
+      if (teamAccess.isTeamMember) {
+        if (teamAccess.assignedAppIds.length === 0) {
+          return sendJson(res, 200, []);
+        }
+        const placeholders = teamAccess.assignedAppIds.map(() => '?').join(',');
+        const apps = db.prepare(`
+          SELECT a.*, 
+            (SELECT count(*) FROM users WHERE app_id = a.id) as user_count,
+            (SELECT count(*) FROM licenses WHERE app_id = a.id) as license_count
+          FROM applications a
+          WHERE a.id IN (${placeholders})
+          ORDER BY a.id ASC
+        `).all(...teamAccess.assignedAppIds);
+        return sendJson(res, 200, apps);
+      }
 
       let whereClause = 'WHERE a.user_id = ?';
       const params = [user.id];
@@ -1767,6 +1813,10 @@ const server = http.createServer(async (req, res) => {
       if (!user) return sendJson(res, 401, { error: 'Unauthorized' });
 
       const id = parseInt(pathname.split('/')[3], 10);
+      const teamAccess = getTeamAccess(user);
+      if (teamAccess.isTeamMember && !teamAccess.assignedAppIds.includes(id)) {
+        return sendJson(res, 403, { error: 'Access denied: Application not assigned to your account.' });
+      }
       db.prepare('UPDATE users SET app_id = ? WHERE id = ?').run(id, user.id);
       return sendJson(res, 200, { success: true, activeAppId: id });
     }
@@ -1782,7 +1832,11 @@ const server = http.createServer(async (req, res) => {
 
       const search = parsedUrl.searchParams.get('search') || '';
       const status = parsedUrl.searchParams.get('status') || '';
-      const appId = parseInt(parsedUrl.searchParams.get('app_id') || user.app_id || '1', 10);
+      const teamAccess = getTeamAccess(user);
+      const appId = parseInt(parsedUrl.searchParams.get('app_id') || (teamAccess.isTeamMember && teamAccess.assignedAppIds[0]) || user.app_id || '1', 10);
+      if (teamAccess.isTeamMember && !teamAccess.assignedAppIds.includes(appId)) {
+        return sendJson(res, 403, { error: 'Access denied: You are only permitted to view users for your assigned applications.' });
+      }
       const page = Math.max(1, parseInt(parsedUrl.searchParams.get('page') || '1', 10));
       const limit = Math.max(5, Math.min(100, parseInt(parsedUrl.searchParams.get('limit') || '10', 10)));
       const offset = (page - 1) * limit;
@@ -1823,7 +1877,11 @@ const server = http.createServer(async (req, res) => {
       const username = body.username ? body.username.trim() : '';
       const password = body.password || 'ClientPass123!';
       const email = body.email ? body.email.trim() : (username + '@client.local');
-      const assignedApp = parseInt(body.app_id || user.app_id || '1', 10);
+      const teamAccess = getTeamAccess(user);
+      const assignedApp = parseInt(body.app_id || (teamAccess.isTeamMember && teamAccess.assignedAppIds[0]) || user.app_id || '1', 10);
+      if (teamAccess.isTeamMember && !teamAccess.assignedAppIds.includes(assignedApp)) {
+        return sendJson(res, 403, { error: 'Access denied: You can only create users for your assigned application(s).' });
+      }
       const subName = body.subscription_name || body.subscription || 'default';
       const planId = parseInt(body.plan_id || '1', 10);
       const expiry = body.expiry_date || body.expiry || new Date(Date.now() + 30 * 86400000).toISOString().split('T')[0];
@@ -2306,7 +2364,11 @@ const server = http.createServer(async (req, res) => {
       const search = parsedUrl.searchParams.get('search') || '';
       const status = parsedUrl.searchParams.get('status') || '';
       const planId = parsedUrl.searchParams.get('plan_id') || '';
-      const appId = parseInt(parsedUrl.searchParams.get('app_id') || user.app_id || '1', 10);
+      const teamAccess = getTeamAccess(user);
+      const appId = parseInt(parsedUrl.searchParams.get('app_id') || (teamAccess.isTeamMember && teamAccess.assignedAppIds[0]) || user.app_id || '1', 10);
+      if (teamAccess.isTeamMember && !teamAccess.assignedAppIds.includes(appId)) {
+        return sendJson(res, 403, { error: 'Access denied: You are only permitted to view licenses for your assigned applications.' });
+      }
       const page = Math.max(1, parseInt(parsedUrl.searchParams.get('page') || '1', 10));
       const limit = Math.max(5, Math.min(100, parseInt(parsedUrl.searchParams.get('limit') || '10', 10)));
       const offset = (page - 1) * limit;
@@ -2354,7 +2416,17 @@ const server = http.createServer(async (req, res) => {
       const days = parseInt(duration_days || '30', 10);
       const isHwidBound = hwid_bound !== undefined ? (hwid_bound ? 1 : 0) : 1;
       const actLimit = parseInt(activation_limit || '1', 10);
-      const targetAppId = app_id || user.app_id || 1;
+      const teamAccess = getTeamAccess(user);
+      const targetAppId = parseInt(app_id || (teamAccess.isTeamMember && teamAccess.assignedAppIds[0]) || user.app_id || '1', 10);
+
+      if (teamAccess.isTeamMember) {
+        if (!teamAccess.assignedAppIds.includes(targetAppId)) {
+          return sendJson(res, 403, { error: 'Access denied: You can only generate keys for the application(s) assigned to you.' });
+        }
+        if (user.role === 'Reseller' && teamAccess.keyBalance < numKeys) {
+          return sendJson(res, 403, { error: `Insufficient reseller key balance (${teamAccess.keyBalance} remaining).` });
+        }
+      }
 
       const generated = [];
       for (let i = 0; i < numKeys; i++) {
@@ -2364,6 +2436,10 @@ const server = http.createServer(async (req, res) => {
           VALUES (?, ?, ?, ?, ?, ?, ?, 'unused', ?)
         `).run(targetAppId, assignedPlan, key, keyLength, days, isHwidBound, actLimit, user.username);
         generated.push(key);
+      }
+
+      if (teamAccess.isTeamMember && user.role === 'Reseller' && teamAccess.teamRecord) {
+        db.prepare('UPDATE team_members SET key_balance = MAX(0, key_balance - ?) WHERE id = ?').run(numKeys, teamAccess.teamRecord.id);
       }
 
       logAudit(user.id, user.username, 'LICENSES_GENERATED', clientIp, req.headers['user-agent'], `Generated ${numKeys} license key(s)`);
@@ -2795,19 +2871,21 @@ const server = http.createServer(async (req, res) => {
 
       const username = (customUser || email.split('@')[0] + '_mgr').trim();
       const hash = hashPassword(password);
+      const assignedAppsStr = assigned_apps ? String(assigned_apps) : '1';
+      const primaryAppId = parseInt(assignedAppsStr.split(',')[0], 10) || 1;
 
       // Create user record
       const uInfo = db.prepare(`
-        INSERT INTO users (username, email, password_hash, role, app_id, plan_id, expiry_date, status)
-        VALUES (?, ?, ?, 'Manager', ?, 1, ?, 'active')
-      `).run(username, email, hash, assigned_apps || 1, expiry_date || null);
+        INSERT INTO users (username, email, password_hash, role, app_id, plan_id, expiry_date, status, account_plan)
+        VALUES (?, ?, ?, 'Manager', ?, 1, ?, 'active', 'SELLER')
+      `).run(username, email, hash, primaryAppId, expiry_date || null);
 
       // Create team member entry
-      const permsStr = JSON.stringify(permissions || []);
+      const permsStr = JSON.stringify(blocked_pages || permissions || []);
       const mInfo = db.prepare(`
         INSERT INTO team_members (user_id, email, role, assigned_apps, permissions_json, key_balance, expiry_date)
         VALUES (?, ?, 'Manager', ?, ?, 0, ?)
-      `).run(uInfo.lastInsertRowid, email, assigned_apps ? assigned_apps.toString() : '1', permsStr, expiry_date || null);
+      `).run(uInfo.lastInsertRowid, email, assignedAppsStr, permsStr, expiry_date || null);
 
       logAudit(user.id, user.username, 'MANAGER_CREATED', clientIp, req.headers['user-agent'], `Created manager ${email}`);
       return sendJson(res, 201, { success: true, id: mInfo.lastInsertRowid });
@@ -2823,15 +2901,17 @@ const server = http.createServer(async (req, res) => {
       if (!username || !email || !password) return sendJson(res, 400, { error: 'Username, email and password required' });
 
       const hash = hashPassword(password);
+      const assignedAppsStr = assigned_apps ? String(assigned_apps) : '1';
+      const primaryAppId = parseInt(assignedAppsStr.split(',')[0], 10) || 1;
       const uInfo = db.prepare(`
-        INSERT INTO users (username, email, password_hash, role, app_id, plan_id, expiry_date, status)
-        VALUES (?, ?, ?, 'Reseller', ?, 1, ?, 'active')
-      `).run(username, email, hash, assigned_apps || 1, expiry_date || null);
+        INSERT INTO users (username, email, password_hash, role, app_id, plan_id, expiry_date, status, account_plan)
+        VALUES (?, ?, ?, 'Reseller', ?, 1, ?, 'active', 'SELLER')
+      `).run(username, email, hash, primaryAppId, expiry_date || null);
 
       const rInfo = db.prepare(`
         INSERT INTO team_members (user_id, email, role, assigned_apps, permissions_json, key_balance, expiry_date)
         VALUES (?, ?, 'Reseller', ?, '["Licenses", "Users"]', ?, ?)
-      `).run(uInfo.lastInsertRowid, email, assigned_apps ? assigned_apps.toString() : '1', parseInt(key_balance || '0', 10), expiry_date || null);
+      `).run(uInfo.lastInsertRowid, email, assignedAppsStr, parseInt(key_balance || '0', 10), expiry_date || null);
 
       logAudit(user.id, user.username, 'RESELLER_CREATED', clientIp, req.headers['user-agent'], `Created reseller ${username}`);
       return sendJson(res, 201, { success: true, id: rInfo.lastInsertRowid });
@@ -3699,8 +3779,8 @@ const server = http.createServer(async (req, res) => {
       if (!user) return sendJson(res, 401, { error: 'Unauthorized' });
 
       const appId = parseInt(parsedUrl.searchParams.get('app_id') || user.app_id || '1', 10);
-      const items = db.prepare('SELECT * FROM integrations WHERE app_id = ?').all(appId);
-      return sendJson(res, 200, { success: true, integrations: items, botStatus: getBotStatus() });
+      const items = db.prepare('SELECT * FROM integrations WHERE user_id = ? AND app_id = ?').all(user.id, appId);
+      return sendJson(res, 200, { success: true, integrations: items, botStatus: getBotStatus(user.id) });
     }
 
     // GET /api/integrations/discord/status
@@ -3708,7 +3788,7 @@ const server = http.createServer(async (req, res) => {
       const user = getAuthUser(req);
       if (!user) return sendJson(res, 401, { error: 'Unauthorized' });
 
-      return sendJson(res, 200, { success: true, status: getBotStatus() });
+      return sendJson(res, 200, { success: true, status: getBotStatus(user.id) });
     }
 
     // POST /api/integrations/discord/start
@@ -3729,7 +3809,8 @@ const server = http.createServer(async (req, res) => {
       const targetApp = body.app_id || user.app_id || 1;
 
       if (!token) {
-        const item = db.prepare(`SELECT bot_token, client_id FROM integrations WHERE app_id = ? AND type = 'discord_bot'`).get(targetApp);
+        const item = db.prepare(`SELECT bot_token, client_id FROM integrations WHERE user_id = ? AND app_id = ? AND type = 'discord_bot'`).get(user.id, targetApp)
+          || db.prepare(`SELECT bot_token, client_id FROM integrations WHERE user_id = ? AND type = 'discord_bot' ORDER BY id DESC LIMIT 1`).get(user.id);
         if (item) {
           token = item.bot_token;
           clientId = clientId || item.client_id;
@@ -3740,12 +3821,15 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 400, { error: 'No Discord Bot Token found. Please enter your bot token and save.' });
       }
 
-      // Record which user is running the bot so multi-application dropdowns isolate cleanly
-      try {
-        db.prepare("UPDATE integrations SET user_id = ? WHERE type = 'discord_bot'").run(user.id);
-      } catch {}
+      // Ensure integration row exists/updated for this user
+      const existingRow = db.prepare(`SELECT id FROM integrations WHERE user_id = ? AND app_id = ? AND type = 'discord_bot'`).get(user.id, targetApp);
+      if (existingRow) {
+        db.prepare(`UPDATE integrations SET enabled = 1, bot_token = ?, client_id = coalesce(?, client_id), updated_at = datetime('now') WHERE id = ?`).run(token, clientId || null, existingRow.id);
+      } else {
+        db.prepare(`INSERT INTO integrations (user_id, app_id, type, bot_token, client_id, channel_id, enabled) VALUES (?, ?, 'discord_bot', ?, ?, '', 1)`).run(user.id, targetApp, token, clientId || '');
+      }
 
-      const result = await startBot(token, clientId);
+      const result = await startBot(user.id, token, clientId);
       logAudit(user.id, user.username, 'DISCORD_BOT_STARTED', clientIp, req.headers['user-agent'], `Started Discord bot for app ${targetApp}`);
       return sendJson(res, result.success ? 200 : 400, result);
     }
@@ -3755,7 +3839,7 @@ const server = http.createServer(async (req, res) => {
       const user = getAuthUser(req);
       if (!user) return sendJson(res, 401, { error: 'Unauthorized' });
 
-      const result = stopBot();
+      const result = stopBot(user.id);
       logAudit(user.id, user.username, 'DISCORD_BOT_STOPPED', clientIp, req.headers['user-agent'], `Stopped Discord bot`);
       return sendJson(res, 200, result);
     }
@@ -3775,7 +3859,7 @@ const server = http.createServer(async (req, res) => {
       const { bot_token, client_id, channel_id, enabled, app_id, start_now } = await parseJsonBody(req);
       const targetApp = app_id || user.app_id || 1;
 
-      const existing = db.prepare(`SELECT id FROM integrations WHERE app_id = ? AND type = 'discord_bot'`).get(targetApp);
+      const existing = db.prepare(`SELECT id FROM integrations WHERE user_id = ? AND app_id = ? AND type = 'discord_bot'`).get(user.id, targetApp);
       if (existing) {
         db.prepare(`
           UPDATE integrations
@@ -3783,10 +3867,9 @@ const server = http.createServer(async (req, res) => {
               client_id = coalesce(?, client_id),
               channel_id = coalesce(?, channel_id),
               enabled = coalesce(?, enabled),
-              user_id = ?,
               updated_at = datetime('now')
           WHERE id = ?
-        `).run(bot_token, client_id, channel_id, enabled !== undefined ? (enabled ? 1 : 0) : 1, user.id, existing.id);
+        `).run(bot_token, client_id, channel_id, enabled !== undefined ? (enabled ? 1 : 0) : 1, existing.id);
       } else {
         db.prepare(`
           INSERT INTO integrations (user_id, app_id, type, bot_token, client_id, channel_id, enabled)
@@ -3797,14 +3880,14 @@ const server = http.createServer(async (req, res) => {
       // If user requested to start now or auto-start is enabled
       let botResult = null;
       if (start_now && bot_token) {
-        botResult = await startBot(bot_token, client_id);
+        botResult = await startBot(user.id, bot_token, client_id);
       }
 
       logAudit(user.id, user.username, 'DISCORD_BOT_CONFIGURED', clientIp, req.headers['user-agent'], `Configured Discord bot for app ${targetApp}`);
       return sendJson(res, 200, {
         success: true,
         message: 'Discord bot integration saved successfully',
-        botStatus: getBotStatus(),
+        botStatus: getBotStatus(user.id),
         startResult: botResult
       });
     }
@@ -3958,10 +4041,12 @@ const server = http.createServer(async (req, res) => {
        18. PUBLIC CLIENT & EXTERNAL SDK ENDPOINTS (KEYAUTH / AUTHVAULTIX SPEC)
        ==================================================================== */
 
-    const isKeyAuthPath = pathname === '/api/1.2' || pathname === '/api/1.2/' ||
+    const isKeyAuthPath = pathname.startsWith('/api/1.') ||
+                          pathname === '/api/1.2' || pathname === '/api/1.2/' ||
                           pathname === '/api/1.0' || pathname === '/api/1.0/' ||
                           pathname === '/api/1.1' || pathname === '/api/1.1/' ||
                           pathname === '/api/1.3' || pathname === '/api/1.3/' ||
+                          pathname === '/api/1.' || pathname === '/api/1./' ||
                           pathname === '/api.php' || pathname === '/api' || pathname === '/api/' ||
                           pathname === '/api/v1/init' || pathname === '/api/v1/client/init' ||
                           pathname === '/api/v1/login' || pathname === '/api/v1/client/login' ||
