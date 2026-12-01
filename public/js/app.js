@@ -295,118 +295,94 @@ const ZenithApp = {
     this.isHumanVerified = false;
 
     appRoot.innerHTML = `
-      <div class="auth-split-wrapper">
-        <!-- Left Hero Showcase Column -->
-        <div class="auth-split-left">
-          <div class="auth-brand-masthead">
-            <span style="color:#6366f1;">${ZenithIcons.shield}</span>
-            <span>ZENITH AUTH</span>
-          </div>
-
-          <div class="auth-pitch">
-            <h1 class="auth-pitch-title">Join the future of authentication</h1>
-            <p class="auth-pitch-desc">
-              Create an account today and start building secure applications in minutes.
-            </p>
-          </div>
-
-          <div style="display:flex; align-items:center; justify-content:space-between; font-size:12.5px; color:#6b7280;">
-            <span>© 2026 Zenith Auth Inc. All rights reserved.</span>
-            <a href="https://discord.gg/Ht8uqhdv6s" target="_blank" style="color:#818cf8; text-decoration:none;">Discord Support</a>
-          </div>
+      <div class="auth-cosmic-page">
+        <div class="space login-space">
+          <div class="stars"></div>
+          <div class="planet"></div>
+          <div class="nebula left"></div>
+          <div class="nebula right"></div>
+          <div class="mountains"></div>
         </div>
 
-        <!-- Right White/Clean Card Column -->
-        <div class="auth-split-right">
-          <div class="auth-clean-card">
-            <h2 class="auth-card-title">${isRegister ? 'Create your account' : 'Welcome back'}</h2>
-            <p class="auth-card-subtitle">${isRegister ? 'Create your account with username, email and password' : 'Sign in to access your dashboard'}</p>
+        <header class="auth-cosmic-header">
+          <a href="#landing" class="auth-cosmic-logo">ZENITH AUTH</a>
+          <nav class="auth-cosmic-nav">
+            <a href="#landing">Home</a>
+            <a href="#landing">Services</a>
+            <a href="https://discord.gg/Ht8uqhdv6s" target="_blank">Contact</a>
+            <a href="#${isRegister ? 'login' : 'signup'}">${isRegister ? 'Login' : 'Register'}</a>
+          </nav>
+          <div class="auth-cosmic-icons">
+            <a href="#landing" title="Back to Home">↥</a>
+            <a href="https://discord.gg/Ht8uqhdv6s" target="_blank" title="Discord Support">♧</a>
+          </div>
+        </header>
+
+        <main class="auth-cosmic-main">
+          <section class="auth-cosmic-card">
+            <button type="button" class="auth-cosmic-close" onclick="window.location.hash='#landing'" title="Close">×</button>
+            <h2>${isRegister ? 'Register' : 'Login'}</h2>
 
             <form id="auth-split-form">
-              <div style="margin-bottom:14px;">
-                <label style="display:block; font-size:12.5px; font-weight:600; color:#374151; margin-bottom:6px;">
-                  Username ${isRegister ? '<span style="color:#ef4444;">*</span>' : ''}
-                </label>
-                <input type="text" id="auth-username" class="auth-input-light" placeholder="${isRegister ? 'e.g. quantum_coder (min 5 chars)' : 'Username or email'}" ${isRegister ? 'minlength="5"' : ''} required />
+              <div class="auth-cosmic-field">
+                <input type="text" id="auth-username" placeholder="${isRegister ? 'Username (min 5 chars)' : 'Email or Username'}" ${isRegister ? 'minlength="5"' : ''} required />
+                <span>${isRegister ? '👤' : '✉'}</span>
               </div>
 
               ${isRegister ? `
-                <div style="margin-bottom:14px;">
-                  <label style="display:block; font-size:12.5px; font-weight:600; color:#374151; margin-bottom:6px;">
-                    Email Address <span style="color:#ef4444;">*</span>
-                  </label>
-                  <input type="email" id="auth-email" class="auth-input-light" placeholder="e.g. yourname@gmail.com" required />
+                <div class="auth-cosmic-field">
+                  <input type="email" id="auth-email" placeholder="Email Address" required />
+                  <span>✉</span>
                 </div>
               ` : ''}
 
-              <div style="margin-bottom:14px;">
-                <label style="display:block; font-size:12.5px; font-weight:600; color:#374151; margin-bottom:6px;">
-                  Password ${isRegister ? '<span style="color:#ef4444;">*</span>' : ''}
-                </label>
-                <input type="password" id="auth-password" class="auth-input-light" placeholder="${isRegister ? '•••••••••••• (min 8 chars)' : '••••••••••••'}" ${isRegister ? 'minlength="8"' : ''} required />
+              <div class="auth-cosmic-field">
+                <input type="password" id="auth-password" placeholder="${isRegister ? 'Password (min 8 chars)' : 'Password'}" ${isRegister ? 'minlength="8"' : ''} required />
+                <span onclick="const p=document.getElementById('auth-password');p.type=p.type==='password'?'text':'password';" style="cursor:pointer" title="Toggle Password Visibility">◉</span>
               </div>
 
-              <!-- Cloudflare Verification Widget (Image 5: Verifies in 2.5-3 seconds) -->
-              <div class="auth-cf-turnstile" id="cf-verification-box">
-                <div class="cf-left">
+              <div class="auth-cosmic-options">
+                <label class="auth-cosmic-remember">
+                  <input type="checkbox" checked /> Remember me
+                </label>
+                ${!isRegister ? `<a href="javascript:void(0)" onclick="ZenithApp.openEmailOtpLoginDialog()">Login via Gmail OTP</a>` : `<span>6-digit Gmail OTP</span>`}
+              </div>
+
+              <!-- Cloudflare Verification Widget -->
+              <div class="auth-cosmic-cf" id="cf-verification-box">
+                <div class="cf-left" style="display:flex;align-items:center;gap:8px;">
                   <div class="cf-spinner" id="cf-spinner-el"></div>
                   <span id="cf-status-text">Verifying human browser...</span>
                 </div>
-                <div style="display:flex; align-items:center; gap:6px; font-size:10.5px; color:#6b7280;">
+                <div style="display:flex; align-items:center; gap:6px; font-size:10px; color:#8c9db8;">
                   <span style="font-weight:700; color:#f97316;">CLOUDFLARE</span>
-                  <span>Privacy • Help</span>
                 </div>
               </div>
 
-              <button type="submit" id="auth-submit-btn" class="btn-auth-submit" style="opacity:0.6;" disabled>
-                ${isRegister ? 'Create Account & Continue' : 'Sign In'}
+              <button type="submit" id="auth-submit-btn" class="auth-cosmic-login-btn" style="opacity:0.6;" disabled>
+                ${isRegister ? 'Create Account' : 'Login'}
               </button>
-
-              ${!isRegister ? `
-                <div style="margin-top:10px;">
-                  <button type="button" onclick="ZenithApp.openEmailOtpLoginDialog()" style="width:100%; border-radius:8px; height:38px; display:flex; align-items:center; justify-content:center; gap:8px; font-size:12.5px; font-weight:600; color:#818cf8; border:1px solid #6366f144; background:#1e1b4b22; cursor:pointer; transition:all 0.15s ease;" onmouseover="this.style.background='#1e1b4b44'; this.style.borderColor='#6366f177';" onmouseout="this.style.background='#1e1b4b22'; this.style.borderColor='#6366f144';">
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path><polyline points="22,6 12,13 2,6"></polyline></svg>
-                    <span>Login with Gmail OTP (No Password Needed)</span>
-                  </button>
-                </div>
-              ` : ''}
             </form>
 
-            <div class="auth-divider-light">OR CONTINUE WITH</div>
+            <div style="text-align:center; font-size:10.5px; color:rgba(220,240,255,0.65); margin:14px 0 10px; letter-spacing:1px;">OR CONTINUE WITH</div>
 
             <!-- Official Google Sign-In Button Slot -->
-            <div id="g_id_signin_slot" style="display:flex; justify-content:center; margin-bottom:14px; min-height:44px;">
-              <button type="button" class="google-btn-official" onclick="ZenithApp.openGoogleAuthDialog()" style="display:flex; align-items:center; justify-content:center; gap:10px; width:100%; max-width:320px; height:42px; background:#ffffff; color:#3c4043; border:1px solid #dadce0; border-radius:24px; font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size:14px; font-weight:500; cursor:pointer; box-shadow:0 1px 3px rgba(60,64,67,0.15); transition:all 0.15s ease;" onmouseover="this.style.background='#f8fafd'; this.style.boxShadow='0 2px 6px rgba(60,64,67,0.25)';" onmouseout="this.style.background='#ffffff'; this.style.boxShadow='0 1px 3px rgba(60,64,67,0.15)';">
-                <svg width="18" height="18" viewBox="0 0 24 24"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/><path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"/></svg>
-                <span style="font-weight:600; color:#1f1f1f;">Sign in with Google</span>
+            <div id="g_id_signin_slot" style="display:flex; justify-content:center; margin-bottom:10px; min-height:40px;">
+              <button type="button" class="google-btn-official" onclick="ZenithApp.openGoogleAuthDialog()" style="display:flex; align-items:center; justify-content:center; gap:10px; width:100%; height:38px; background:rgba(255,255,255,0.92); color:#1f1f1f; border:1px solid rgba(255,255,255,0.5); border-radius:24px; font-size:13px; font-weight:600; cursor:pointer; transition:all 0.2s ease;">
+                <svg width="16" height="16" viewBox="0 0 24 24"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/><path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"/></svg>
+                <span>Sign in with Google</span>
               </button>
             </div>
 
-            <div class="social-icons-row">
-              <a href="https://discord.gg/Ht8uqhdv6s" target="_blank" class="btn-social-mini" title="Join Discord Server" style="text-decoration:none;">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="#5865F2"><path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994.021-.041.001-.09-.041-.106a13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.929 1.793 8.18 1.793 12.061 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.893.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.028zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z"/></svg>
-              </a>
-              <button type="button" class="btn-social-mini" title="GitHub" onclick="ZenithApp.showToast('GitHub Auth available', 'info')">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0 0 24 12c0-6.63-5.37-12-12-12Z"/></svg>
-              </button>
-              <button type="button" class="btn-social-mini" title="Telegram" onclick="ZenithApp.showToast('Telegram Bot Auth available', 'info')">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="#2AABEE"><path d="M12 0C5.373 0 0 5.373 0 12s5.373 12 12 12 12-5.373 12-12S18.627 0 12 0Zm5.894 8.221-1.97 9.28c-.145.658-.537.818-1.084.508l-3-2.21-1.446 1.394c-.16.16-.295.295-.605.295l.213-3.053 5.56-5.023c.242-.213-.054-.333-.373-.121l-6.871 4.326-2.962-.924c-.643-.204-.657-.643.136-.953l11.57-4.461c.537-.194 1.006.128.832.942Z"/></svg>
-              </button>
-            </div>
-
-            <div style="margin-top:24px; text-align:center; font-size:13px; color:#4b5563;">
+            <p class="auth-cosmic-register">
               ${isRegister ? `
-                Already have an account? <a href="#login" style="color:#5046e5; font-weight:600; text-decoration:none;">Sign in</a>
+                Already have an account? <a href="#login">Login</a>
               ` : `
-                Don't have an account? <a href="#signup" style="color:#5046e5; font-weight:600; text-decoration:none;">Create account</a>
+                Don't have an account? <a href="#signup">Register</a>
               `}
-            </div>
-
-            <div style="margin-top:14px; text-align:center;">
-              <a href="#landing" style="font-size:12px; color:#9ca3af; text-decoration:none;">← Back to Overview</a>
-            </div>
-          </div>
-        </div>
+            </p>
+          </section>
+        </main>
       </div>
     `;
 
@@ -528,18 +504,18 @@ const ZenithApp = {
             this.showToast('Welcome back, ' + this.user.username + (isOwner ? ' 👑 (Master Platform Owner)' : ' (Tester Plan)') + '!', 'success');
             await this.loadApplications();
             this.renderAuthenticatedLayout();
-            const startRoute = isOwner ? 'owner-panel' : 'applications';
+            const startRoute = isOwner ? 'owner-panel' : 'dashboard';
             window.location.hash = startRoute;
             this.navigate(startRoute);
           } else {
             this.showToast(data.error || 'Invalid username or password', 'danger');
             btn.disabled = false;
-            btn.innerText = 'Send Verification Code';
+            btn.innerText = 'Login';
           }
         } catch {
           this.showToast('Network error during login', 'danger');
           btn.disabled = false;
-          btn.innerText = 'Send Verification Code';
+          btn.innerText = 'Login';
         }
       }
     });
@@ -1103,22 +1079,28 @@ const ZenithApp = {
     const userRole = this.user ? this.user.role : 'Administrator';
     const userPlan = (this.user ? (this.user.account_plan || 'TESTER') : 'TESTER').toUpperCase();
     const isOwner = this.user && (this.user.role === 'Owner' || userPlan === 'OWNER' || (this.user.username || '').toUpperCase() === 'ZEESHAN1017');
-    const isSeller = !isOwner && (userPlan === 'SELLER' || (this.user && this.user.role === 'Administrator'));
-    const isDeveloper = !isOwner && userPlan === 'DEVELOPER';
-    const isTester = !isOwner && !isSeller && !isDeveloper;
+    const isReseller = !isOwner && userRole === 'Reseller';
+    const isManager = !isOwner && userRole === 'Manager';
+    const blockedSet = new Set(Array.isArray(this.user && this.user.blocked_pages) ? this.user.blocked_pages.map(p => String(p).toUpperCase()) : []);
+    const isSeller = !isOwner && !isReseller && !isManager && (userPlan === 'SELLER' || userRole === 'Administrator');
+    const isDeveloper = !isOwner && !isReseller && !isManager && userPlan === 'DEVELOPER';
 
     appRoot.innerHTML = `
+      <div class="space">
+        <div class="stars"></div>
+        <div class="planet"></div>
+        <div class="cloud c1"></div>
+        <div class="cloud c2"></div>
+      </div>
+
       <div id="app-layout">
-        <!-- Collapsible Dark Sidebar -->
+        <!-- Cosmic Glassmorphism Sidebar -->
         <aside id="sidebar">
           <div class="sidebar-header">
-            <a href="${isOwner ? '#owner-panel' : '#dashboard'}" class="brand-wrapper">
-              <div class="brand-logo-icon">
-                ${ZenithIcons.shield}
-              </div>
+            <a href="${isOwner ? '#owner-panel' : '#dashboard'}" class="brand-wrapper" style="text-decoration:none;">
               <div class="brand-title">
-                ZENITH AUTH
-                <span class="brand-badge">${isOwner ? 'OWNER' : userPlan}</span>
+                ZENITH <span class="brand-accent">AUTH</span>
+                <span class="brand-badge">${isOwner ? 'OWNER' : (isReseller ? 'RESELLER' : (isManager ? 'MANAGER' : userPlan))}</span>
               </div>
             </a>
             <button class="sidebar-toggle-btn" id="sidebar-toggle" title="Toggle Sidebar">
@@ -1126,9 +1108,9 @@ const ZenithApp = {
             </button>
           </div>
 
-          <div class="sidebar-nav">
+          <div class="sidebar-nav" style="display:flex; flex-direction:column; flex:1;">
             ${isOwner ? `
-              <!-- OWNER ONLY SIDEBAR (Only 4 Root Master Tabs) -->
+              <!-- OWNER ONLY SIDEBAR -->
               <div class="nav-section-title">👑 MASTER OWNER CONTROL</div>
               <a class="nav-item ${this.currentRoute === 'owner-panel' ? 'active' : ''}" href="#owner-panel" style="background:#f59e0b18; border:1px solid #f59e0b44;">
                 <span style="font-size:15px;">👑</span>
@@ -1157,7 +1139,7 @@ const ZenithApp = {
                 <span class="nav-text">Platform Metrics & Health</span>
               </a>
 
-              <div class="nav-section-title">SETTINGS</div>
+              <div class="nav-section-title">GENERAL</div>
               <a class="nav-item ${this.currentRoute === 'subscription' ? 'active' : ''}" href="#subscription">
                 ${ZenithIcons.plans}
                 <span class="nav-text">Pricing & UPI QR</span>
@@ -1167,81 +1149,108 @@ const ZenithApp = {
                 <span class="nav-text">Account Settings</span>
               </a>
             ` : `
-              <!-- DEVELOPER & SELLER DYNAMIC SIDEBAR (Only features included in the plan) -->
-              <div class="nav-section-title">Main</div>
+              <div class="nav-section-title">WORKSPACE</div>
               <a class="nav-item ${this.currentRoute === 'dashboard' ? 'active' : ''}" href="#dashboard">
                 ${ZenithIcons.dashboard}
                 <span class="nav-text">Dashboard</span>
               </a>
-              <a class="nav-item ${this.currentRoute === 'applications' ? 'active' : ''}" href="#applications">
-                ${ZenithIcons.apps}
-                <span class="nav-text">Applications</span>
-              </a>
+              ${(!isReseller && !blockedSet.has('APP_SETTINGS')) ? `
+                <a class="nav-item ${this.currentRoute === 'applications' ? 'active' : ''}" href="#applications">
+                  ${ZenithIcons.apps}
+                  <span class="nav-text">Applications</span>
+                </a>
+              ` : ''}
               <a class="nav-item ${this.currentRoute === 'users' ? 'active' : ''}" href="#users">
                 ${ZenithIcons.users}
                 <span class="nav-text">Users</span>
               </a>
-              <a class="nav-item ${this.currentRoute === 'licenses' ? 'active' : ''}" href="#licenses">
-                ${ZenithIcons.licenses}
-                <span class="nav-text">Licenses</span>
-              </a>
-              <a class="nav-item ${this.currentRoute === 'hwid' ? 'active' : ''}" href="#hwid">
-                ${ZenithIcons.security}
-                <span class="nav-text">HWID Management</span>
-              </a>
-              <a class="nav-item ${this.currentRoute === 'sessions' ? 'active' : ''}" href="#sessions">
-                ${ZenithIcons.sessions}
-                <span class="nav-text">Sessions</span>
-              </a>
-
-              <div class="nav-section-title">Configuration</div>
-              <a class="nav-item ${this.currentRoute === 'variables' ? 'active' : ''}" href="#variables">
-                ${ZenithIcons.globalVars}
-                <span class="nav-text">Variables</span>
-              </a>
-              <a class="nav-item ${this.currentRoute === 'files' ? 'active' : ''}" href="#files">
-                ${ZenithIcons.files}
-                <span class="nav-text">File Management</span>
-              </a>
-              <a class="nav-item ${this.currentRoute === 'webhooks' ? 'active' : ''}" href="#webhooks">
-                ${ZenithIcons.loader}
-                <span class="nav-text">Webhooks</span>
-              </a>
-              ${isSeller ? `
-                <a class="nav-item ${this.currentRoute === 'integrations' ? 'active' : ''}" href="#integrations">
-                  ${ZenithIcons.chat}
-                  <span class="nav-text">Integrations</span>
+              ${!blockedSet.has('LICENSES') ? `
+                <a class="nav-item ${this.currentRoute === 'licenses' ? 'active' : ''}" href="#licenses">
+                  ${ZenithIcons.licenses}
+                  <span class="nav-text">Licenses</span>
+                </a>
+              ` : ''}
+              ${(!isReseller && !blockedSet.has('HWID')) ? `
+                <a class="nav-item ${this.currentRoute === 'hwid' ? 'active' : ''}" href="#hwid">
+                  ${ZenithIcons.security}
+                  <span class="nav-text">HWID Management</span>
+                </a>
+              ` : ''}
+              ${(!isReseller && !blockedSet.has('SESSION')) ? `
+                <a class="nav-item ${this.currentRoute === 'sessions' ? 'active' : ''}" href="#sessions">
+                  ${ZenithIcons.sessions}
+                  <span class="nav-text">Sessions</span>
                 </a>
               ` : ''}
 
+              ${!isReseller ? `
+                <div class="nav-section-title">CONFIGURATION</div>
+                ${!blockedSet.has('VARIABLES') ? `
+                  <a class="nav-item ${this.currentRoute === 'variables' ? 'active' : ''}" href="#variables">
+                    ${ZenithIcons.globalVars}
+                    <span class="nav-text">Variables</span>
+                  </a>
+                ` : ''}
+                ${!blockedSet.has('FILES') ? `
+                  <a class="nav-item ${this.currentRoute === 'files' ? 'active' : ''}" href="#files">
+                    ${ZenithIcons.files}
+                    <span class="nav-text">File Management</span>
+                  </a>
+                ` : ''}
+                ${!blockedSet.has('WEBHOOK') ? `
+                  <a class="nav-item ${this.currentRoute === 'webhooks' ? 'active' : ''}" href="#webhooks">
+                    ${ZenithIcons.loader}
+                    <span class="nav-text">Webhooks</span>
+                  </a>
+                ` : ''}
+                ${isSeller ? `
+                  <a class="nav-item ${this.currentRoute === 'integrations' ? 'active' : ''}" href="#integrations">
+                    ${ZenithIcons.chat}
+                    <span class="nav-text">Integrations</span>
+                  </a>
+                ` : ''}
+              ` : ''}
+
               ${isSeller ? `
-                <div class="nav-section-title">Commerce & Team</div>
+                <div class="nav-section-title">COMMERCE & TEAM</div>
                 <a class="nav-item ${this.currentRoute === 'team' ? 'active' : ''}" href="#team">
                   ${ZenithIcons.team}
                   <span class="nav-text">Team Management</span>
                 </a>
               ` : ''}
 
-              <div class="nav-section-title">System & Tools</div>
-              ${(isSeller || isDeveloper) ? `
+              <div class="nav-section-title">GENERAL</div>
+              ${(!isReseller && (isSeller || isDeveloper || isManager) && !blockedSet.has('LOGS')) ? `
                 <a class="nav-item ${this.currentRoute === 'logs' ? 'active' : ''}" href="#logs">
                   ${ZenithIcons.sellerLogs}
                   <span class="nav-text">Logs</span>
                 </a>
               ` : ''}
-              <a class="nav-item ${this.currentRoute === 'analytics' ? 'active' : ''}" href="#analytics">
-                ${ZenithIcons.dashboard}
-                <span class="nav-text">Analytics</span>
-              </a>
-              <a class="nav-item ${this.currentRoute === 'subscription' ? 'active' : ''}" href="#subscription">
-                ${ZenithIcons.plans}
-                <span class="nav-text">Subscription & Pricing</span>
-              </a>
+              ${!isReseller ? `
+                <a class="nav-item ${this.currentRoute === 'analytics' ? 'active' : ''}" href="#analytics">
+                  ${ZenithIcons.dashboard}
+                  <span class="nav-text">Analytics</span>
+                </a>
+                <a class="nav-item ${this.currentRoute === 'subscription' ? 'active' : ''}" href="#subscription">
+                  ${ZenithIcons.plans}
+                  <span class="nav-text">Subscription & Pricing</span>
+                </a>
+              ` : ''}
               <a class="nav-item ${this.currentRoute === 'settings' ? 'active' : ''}" href="#settings">
                 ${ZenithIcons.profile}
                 <span class="nav-text">Account Settings</span>
               </a>
+              <a class="nav-item" href="javascript:void(0)" onclick="ZenithApp.logout()">
+                ${ZenithIcons.logout}
+                <span class="nav-text">Logout</span>
+              </a>
             `}
+
+            <div class="sidebar-support-box" style="margin-top:auto;">
+              <strong>Need assistance?</strong>
+              <p>Visit our support center for help with your applications.</p>
+              <a href="https://discord.gg/Ht8uqhdv6s" target="_blank">Open Support</a>
+            </div>
           </div>
         </aside>
 
@@ -1249,11 +1258,12 @@ const ZenithApp = {
         <div id="main-wrapper">
           <!-- Top Header -->
           <header id="top-header">
-            <div class="header-left">
+            <div class="header-left" style="display:flex; align-items:center; gap:14px;">
+              <button class="header-action-btn mobile-menu-btn" onclick="document.getElementById('sidebar').classList.toggle('open')" title="Menu">☰</button>
               <div class="breadcrumb-nav">
-                <span style="color:#929292;">Zenith Auth</span>
+                <span style="color:var(--text-secondary);">Zenith Auth</span>
                 <span class="breadcrumb-separator">/</span>
-                <span style="color:#6366f1; font-weight:600;">${activeApp.name || 'Dashboard'}</span>
+                <span style="color:var(--accent-primary); font-weight:600;">${activeApp.name || 'Dashboard'}</span>
                 <span class="breadcrumb-separator">/</span>
                 <span class="breadcrumb-current" id="header-breadcrumb">${this.currentRoute.toUpperCase()}</span>
               </div>
@@ -1271,7 +1281,7 @@ const ZenithApp = {
               <!-- Global Search Button (Ctrl + K) -->
               <button class="global-search-btn" onclick="ZenithApp.openGlobalSearch()">
                 ${ZenithIcons.search}
-                <span>Search projects...</span>
+                <span>Search applications...</span>
                 <span class="kbd-shortcut">Ctrl K</span>
               </button>
 
@@ -1288,7 +1298,7 @@ const ZenithApp = {
                 </div>
                 <div class="user-meta">
                   <span class="user-name-text">${this.user.username}</span>
-                  <span class="user-role-badge">${userPlan}</span>
+                  <span class="user-role-badge">${isReseller ? 'RESELLER' : (isManager ? 'MANAGER' : userPlan)}</span>
                 </div>
               </div>
 
@@ -1465,137 +1475,156 @@ const ZenithApp = {
     const activeApp = this.apps.find(a => a.id === this.activeAppId) || { name: 'Zenith Core Engine', version: '1.0' };
     const remainingDays = stats.subscription ? stats.subscription.remainingDays : 365;
     const userPlan = this.user ? (this.user.account_plan || 'TESTER') : 'TESTER';
+    const isOwner = this.user && (this.user.username === 'ZEESHAN1017' || this.user.account_plan === 'OWNER' || this.user.role === 'Owner');
+    const isReseller = this.user && this.user.role === 'Reseller';
+    const activeAppsCount = this.apps.filter(a => (a.status || 'active') === 'active').length;
+    const totalUsersCount = stats.insights ? stats.insights.totalUsers : 0;
+    const totalLicensesCount = stats.insights ? stats.insights.totalLicenses : 0;
+
+    const activityItems = [
+      ...recentLicenses.slice(0, 3).map(l => ({
+        icon: '＋',
+        title: `License ${l.license_key} (${l.status || 'unused'})`,
+        sub: `Duration: ${l.duration_days || 30}d • Created by ${l.created_by || 'System'}`,
+        time: l.created_at ? String(l.created_at).split(' ')[0] : 'Recently'
+      })),
+      ...recentUsers.slice(0, 3).map(u => ({
+        icon: '◈',
+        title: `User ${u.username} (${u.status || 'active'})`,
+        sub: `Subscription: ${u.subscription_name || 'default'} • App #${u.app_id || this.activeAppId}`,
+        time: u.created_at ? String(u.created_at).split(' ')[0] : 'Recently'
+      }))
+    ].slice(0, 5);
 
     container.innerHTML = `
-      <!-- Top Promo Offer Banner -->
-      <div class="promo-banner">
-        <div class="promo-left">
-          <span style="color:#a855f7;">✨</span>
+      <!-- Cosmic Welcome Section (main.html) -->
+      <section class="welcome-banner-ref" style="margin-bottom:22px;">
+        <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:16px;">
           <div>
-            <div class="promo-title">Developer Welcome Offer — Developer Plan 50% OFF</div>
-            <div class="promo-sub">$2.49/month (₹199) instead of $4.99/month • Offer valid until Dec 2026</div>
+            <span class="welcome-kicker">ZENITH AUTHENTICATION PLATFORM</span>
+            <h1 style="font-size:26px; font-weight:700; margin:6px 0 8px; color:#f2f6ff;">Welcome back, ${this.user.username}!</h1>
+            <p style="font-size:12.5px; color:#a5b8d0;">
+              Role: <strong style="color:#8deaff;">${isOwner ? '👑 Platform Owner' : this.user.role}</strong> •
+              ${isReseller ? `Key Balance: <strong style="color:#6ee4b4;">${this.user.key_balance || 0} Keys</strong> • ` : `Plan: <strong style="color:#ae72ed;">${isOwner ? 'OWNER' : userPlan}</strong> • `}
+              Expiry: <strong style="color:#6ee4b4;">${isOwner ? 'Lifetime Permanent' : (userPlan === 'TESTER' ? 'Free Forever' : remainingDays + ' Days Left')}</strong>
+            </p>
+            <div class="welcome-tag">● SYSTEM OPERATIONAL</div>
           </div>
-        </div>
-        <button class="promo-claim-btn" onclick="ZenithApp.openUpgradeModal('DEVELOPER')">
-          Claim Developer Offer →
-        </button>
-      </div>
-
-      <!-- Welcome Banner -->
-      ${(() => {
-        const isOwner = this.user && (this.user.username === 'ZEESHAN1017' || this.user.account_plan === 'OWNER' || this.user.role === 'Owner');
-        return `
-        <div class="welcome-banner-ref">
-          <div class="welcome-info-wrap">
-            <div class="welcome-wave-icon">
-              <svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 10v4M8 6v12M12 3v18M16 7v10M20 11v2"/></svg>
-            </div>
-            <div>
-              <h2 class="welcome-heading">Welcome back, ${this.user.username}!</h2>
-              <div class="welcome-subinfo">
-                <span>Role: ${isOwner ? '<strong class="role-tag" style="background:#8b5cf633; color:#c084fc; border:1px solid #8b5cf688;">👑 Platform Owner</strong>' : `<strong class="role-tag">${this.user.role.toLowerCase()}</strong>`}</span>
-                <span> • </span>
-                <span>Plan: ${isOwner ? '<strong style="color:#f59e0b; font-weight:800;">👑 OWNER (Master Access)</strong>' : `<strong>${userPlan}</strong>`}</span>
-                <span> • </span>
-                <span>Expiry: ${isOwner ? '<strong style="color:#10b981;">Lifetime Permanent</strong>' : `<strong>${userPlan === 'TESTER' ? 'Free Forever' : remainingDays + ' Days Remaining'}</strong>`}</span>
-              </div>
-            </div>
-          </div>
-          <button class="btn-edit-profile" onclick="ZenithApp.navigate('settings')">
-            ${ZenithIcons.edit} Edit Profile
+          <button class="btn-edit-profile" onclick="ZenithApp.navigate('settings')" style="z-index:1;">
+            ${ZenithIcons.edit} Account Settings
           </button>
         </div>
+      </section>
 
-        <!-- Four Wireframe Stat Cards -->
-        <div class="wireframe-stats-row">
-          <!-- 1. Applications -->
-          <div class="wireframe-stat-card">
-            <div class="stat-label-upper">APPLICATIONS</div>
-            <div class="stat-metric-val">${this.apps.length}</div>
-            <div class="stat-metric-sub">Active Projects</div>
-            <div class="stat-vector-art">
-              <svg width="90" height="90" viewBox="0 0 24 24" fill="none" stroke="#6366f1" stroke-width="1.2"><rect x="3" y="3" width="7" height="9"/><rect x="14" y="3" width="7" height="5"/><rect x="14" y="12" width="7" height="9"/><rect x="3" y="16" width="7" height="5"/></svg>
-            </div>
-          </div>
-
-          <!-- 2. Current Plan -->
-          <div class="wireframe-stat-card">
-            <div class="stat-label-upper">CURRENT PLAN</div>
-            <div class="stat-metric-val" style="color:#a5b4fc; font-size:24px;">${isOwner ? '👑 OWNER' : userPlan}</div>
-            <div class="stat-metric-sub">${isOwner ? 'Master Access' : (userPlan === 'TESTER' ? 'Subscription: Free' : 'Subscription: Paid')}</div>
-            <div class="stat-vector-art">
-              <svg width="90" height="90" viewBox="0 0 24 24" fill="none" stroke="#8b5cf6" stroke-width="1.2"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
-            </div>
-          </div>`;
-      })()}
-
-        <!-- 3. Subscription -->
+      <!-- Four Cosmic Stat Cards (main.html) -->
+      <div class="wireframe-stats-row">
         <div class="wireframe-stat-card">
-          <div class="stat-label-upper">SUBSCRIPTION</div>
-          <div class="stat-metric-val" style="font-size:24px;">${userPlan === 'TESTER' ? 'Free Forever' : remainingDays + ' Days Left'}</div>
-          <div class="stat-metric-sub">
-            <a href="javascript:void(0)" onclick="ZenithApp.navigate('subscription')" style="color:#6366f1; text-decoration:none;">Status Check →</a>
-          </div>
-          <div class="stat-vector-art">
-            <svg width="90" height="90" viewBox="0 0 24 24" fill="none" stroke="#10b981" stroke-width="1.2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-          </div>
+          <div class="stat-label-upper" style="color:var(--text-secondary); font-size:10.5px;">Total Applications</div>
+          <div class="stat-metric-val" style="font-size:27px; font-weight:700; margin:10px 0 6px;">${String(this.apps.length).padStart(2, '0')}</div>
+          <div class="stat-metric-sub" style="font-size:10px; color:#69d9ae;">Your application workspace</div>
         </div>
 
-        <!-- 4. App Insights -->
         <div class="wireframe-stat-card">
-          <div class="stat-label-upper">APP INSIGHTS</div>
-          <div style="display:flex; justify-content:space-between; align-items:baseline; margin-top:6px;">
-            <span style="color:#929292; font-size:13px;">Users</span>
-            <span style="font-size:20px; font-weight:800; color:#fff;">${stats.insights ? stats.insights.totalUsers : 0}</span>
-          </div>
-          <div style="display:flex; justify-content:space-between; align-items:baseline; margin-top:4px;">
-            <span style="color:#929292; font-size:13px;">Licenses</span>
-            <span style="font-size:20px; font-weight:800; color:#a5b4fc;">${stats.insights ? stats.insights.totalLicenses : 0}</span>
-          </div>
-          <div class="stat-vector-art">
-            <svg width="90" height="90" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" stroke-width="1.2"><circle cx="12" cy="12" r="8"/><path d="m10 15 5-3-5-3v6Z"/></svg>
-          </div>
+          <div class="stat-label-upper" style="color:var(--text-secondary); font-size:10.5px;">Active Applications</div>
+          <div class="stat-metric-val" style="font-size:27px; font-weight:700; margin:10px 0 6px;">${String(activeAppsCount).padStart(2, '0')}</div>
+          <div class="stat-metric-sub" style="font-size:10px; color:#69d9ae;">● Currently active</div>
+        </div>
+
+        <div class="wireframe-stat-card">
+          <div class="stat-label-upper" style="color:var(--text-secondary); font-size:10.5px;">Total Users</div>
+          <div class="stat-metric-val" style="font-size:27px; font-weight:700; margin:10px 0 6px;">${Number(totalUsersCount).toLocaleString()}</div>
+          <div class="stat-metric-sub" style="font-size:10px; color:#69d9ae;">${totalLicensesCount} licenses in ${activeApp.name}</div>
+        </div>
+
+        <div class="wireframe-stat-card">
+          <div class="stat-label-upper" style="color:var(--text-secondary); font-size:10.5px;">System Status</div>
+          <div class="stat-metric-val" style="font-size:21px; font-weight:700; margin:10px 0 6px; color:#6ee4b4;">Online</div>
+          <div class="stat-metric-sub" style="font-size:10px; color:#69d9ae;">● All systems operational</div>
         </div>
       </div>
 
-      <!-- Integration Code Constructor (Image 4) -->
-      <div class="constructor-card">
-        <div class="constructor-header">
-          <div class="constructor-title">
-            <span style="color:#6366f1;">&lt;/&gt;</span>
-            <span>Integration: <strong>${activeApp.name || 'New Project'}</strong></span>
+      <!-- Your Applications Grid (main.html) -->
+      <div class="cosmic-section-head">
+        <h2>Your Applications</h2>
+        ${!isReseller ? `<button class="cosmic-section-btn" onclick="ZenithApp.navigate('applications')">＋ New Application</button>` : `<button class="cosmic-section-btn" onclick="ZenithApp.navigate('licenses')">＋ Generate Keys</button>`}
+      </div>
+
+      <div class="cosmic-apps-grid">
+        ${this.apps.length > 0 ? this.apps.slice(0, 6).map((a, idx) => `
+          <div class="cosmic-card cosmic-app-card" onclick="ZenithApp.setActiveApplication(${a.id})">
+            <div class="cosmic-app-icon">${['◈', '✦', '⬡'][idx % 3]}</div>
+            <h3>${this.escapeHtml(a.name)}</h3>
+            <p>${this.escapeHtml(a.description || ('Version ' + (a.version || '1.0.0') + ' • App #' + a.id))}</p>
+            <div class="cosmic-app-footer">
+              <span class="status" style="color:#6ee4b4;">● ${a.status || 'Active'}</span>
+              <span>${a.id === this.activeAppId ? 'Selected' : 'v' + (a.version || '1.0.0')}</span>
+            </div>
           </div>
-          ${activeApp.id ? `
-            <button class="btn btn-secondary btn-sm" onclick="ZenithApp.openRevealSecretModal(${activeApp.id})">
-              ${ZenithIcons.eye} Reveal App Secret
+        `).join('') : `
+          <div class="cosmic-card cosmic-app-card" style="grid-column:1/-1; text-align:center;">
+            <p style="color:var(--text-secondary);">No applications found in your workspace.</p>
+          </div>
+        `}
+      </div>
+
+      ${!isReseller ? `
+        <!-- Integration Code Constructor -->
+        <div class="constructor-card" style="margin-bottom:22px;">
+          <div class="constructor-header">
+            <div class="constructor-title">
+              <span style="color:var(--accent-primary);">&lt;/&gt;</span>
+              <span>Integration: <strong>${activeApp.name || 'New Project'}</strong></span>
+            </div>
+            ${activeApp.id ? `
+              <button class="btn btn-secondary btn-sm" onclick="ZenithApp.openRevealSecretModal(${activeApp.id})">
+                ${ZenithIcons.eye} Reveal App Secret
+              </button>
+            ` : ''}
+          </div>
+
+          <div class="constructor-lang-bar" id="lang-bar-scroller">
+            ${['C#', 'C++', 'Java', 'Python', 'PHP', 'VB.Net', 'JavaScript', 'TypeScript', 'Rust', 'Go', 'Ruby', 'Perl', 'Lua'].map(lang => `
+              <button class="lang-tab ${lang.toLowerCase() === this.currentSdkLang.toLowerCase() ? 'active' : ''}" onclick="ZenithApp.selectDashboardSdkLang('${lang}')">
+                ${lang}
+              </button>
+            `).join('')}
+          </div>
+
+          <pre class="constructor-code-area" id="constructor-code-view"><code>${this.escapeHtml(ZenithSDKSnippets.getConstructor(this.currentSdkLang, activeApp.name || 'My App', this.user.owner_id || 'PC1B6P1TTA', '••••••••••••••••••••••••••••••••', activeApp.version || '1.0'))}</code></pre>
+
+          <div class="constructor-actions-row">
+            <button class="btn-constructor-action" onclick="ZenithApp.copyConstructorCredentials()">
+              ${ZenithIcons.copy} Copy Credentials
             </button>
-          ` : ''}
-        </div>
-
-        <!-- Language Scroller Tabs -->
-        <div class="constructor-lang-bar" id="lang-bar-scroller">
-          ${['C#', 'C++', 'Java', 'Python', 'PHP', 'VB.Net', 'JavaScript', 'TypeScript', 'Rust', 'Go', 'Ruby', 'Perl', 'Lua'].map((lang, idx) => `
-            <button class="lang-tab ${lang.toLowerCase() === this.currentSdkLang.toLowerCase() ? 'active' : ''}" onclick="ZenithApp.selectDashboardSdkLang('${lang}')">
-              ${lang}
+            <button class="btn-constructor-action" onclick="ZenithApp.copyCurrentSdkCode()">
+              ${ZenithIcons.loader} View Examples
             </button>
-          `).join('')}
+            <a href="https://discord.gg/Ht8uqhdv6s" target="_blank" class="btn-constructor-action" style="text-decoration:none;">
+              ${ZenithIcons.chat} Discord Support
+            </a>
+          </div>
         </div>
+      ` : ''}
 
-        <!-- Code Block -->
-        <pre class="constructor-code-area" id="constructor-code-view"><code>${this.escapeHtml(ZenithSDKSnippets.getConstructor(this.currentSdkLang, activeApp.name || 'My App', this.user.owner_id || 'PC1B6P1TTA', '••••••••••••••••••••••••••••••••', activeApp.version || '1.0'))}</code></pre>
-
-        <!-- Actions Row -->
-        <div class="constructor-actions-row">
-          <button class="btn-constructor-action" onclick="ZenithApp.copyConstructorCredentials()">
-            ${ZenithIcons.copy} Copy Credentials
-          </button>
-          <button class="btn-constructor-action" onclick="ZenithApp.copyCurrentSdkCode()">
-            ${ZenithIcons.loader} View Examples
-          </button>
-          <a href="https://discord.gg/Ht8uqhdv6s" target="_blank" class="btn-constructor-action" style="text-decoration:none;">
-            ${ZenithIcons.chat} Discord Support
-          </a>
-        </div>
+      <!-- Recent Activity (main.html) -->
+      <div class="cosmic-section-head">
+        <h2>Recent Activity</h2>
+        <span style="font-size:10px; color:var(--text-secondary); letter-spacing:1.2px;">LATEST EVENTS</span>
+      </div>
+      <div class="cosmic-card" style="padding:18px 22px;">
+        ${activityItems.length > 0 ? activityItems.map(item => `
+          <div class="cosmic-activity-row">
+            <div class="cosmic-activity-icon">${item.icon}</div>
+            <div class="cosmic-activity-text">${this.escapeHtml(item.title)}<small>${this.escapeHtml(item.sub)}</small></div>
+            <div class="cosmic-activity-time">${this.escapeHtml(item.time)}</div>
+          </div>
+        `).join('') : `
+          <div class="cosmic-activity-row">
+            <div class="cosmic-activity-icon">⚙</div>
+            <div class="cosmic-activity-text">Workspace initialized<small>No recent license or user events yet</small></div>
+            <div class="cosmic-activity-time">Now</div>
+          </div>
+        `}
       </div>
     `;
   },
@@ -4935,64 +4964,67 @@ const ZenithApp = {
     }
   },
 
-  // Image 9: Reseller Creation Modal (Strictly Select 1 Application Only)
   async openAddResellerModal() {
     const apps = await this.getFreshApplications();
 
     this.openModal(`
       <div class="modal-backdrop" onclick="if(event.target === this) ZenithApp.closeAllModals()">
-        <div class="modal-container" style="max-width:500px; background:#121214; border:1px solid #232328; border-radius:14px;">
+        <div class="modal-container" style="max-width:500px; background:#121214; border:1px solid #232328; border-radius:14px; max-height:90vh; overflow-y:auto;">
           <div class="modal-header" style="border-bottom:1px solid #232328; padding:16px 20px;">
             <h3 style="font-size:18px; font-weight:700; color:#fff;">Create Reseller</h3>
             <button class="sidebar-toggle-btn" onclick="ZenithApp.closeAllModals()">${ZenithIcons.close}</button>
           </div>
           <form id="create-reseller-form" onsubmit="event.preventDefault(); ZenithApp.submitCreateReseller();">
             <div class="modal-body" style="padding:20px; display:flex; flex-direction:column; gap:14px;">
-              <!-- Assigned Applications: Select 1 Application Only (Attachment 2) -->
+              <!-- Assigned Applications (Multi-select checkboxes: reseller can create keys ONLY for selected apps) -->
               <div>
-                <label style="font-size:12px; font-weight:600; color:#929292; display:block; margin-bottom:6px;">Assigned Application (Select 1 Application Only)</label>
-                <select id="reseller-app-id" class="form-control" style="background:#18181b; border:1px solid #27272a; color:#fff;" required>
-                  ${apps.length > 0 ? apps.map(a => `<option value="${a.id}">${a.name} (App #${a.id})</option>`).join('') : '<option value="" disabled selected>No applications created yet. Please create an application first.</option>'}
-                </select>
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                  <label style="font-size:12px; font-weight:600; color:#929292;">Assigned Applications (Key Creation Allowed Only Here)</label>
+                </div>
+                <div id="reseller-apps-list" style="max-height:130px; overflow-y:auto; background:#0b1c31; border:1px solid rgba(150,220,255,0.18); border-radius:8px; padding:10px; display:flex; flex-direction:column; gap:8px;">
+                  ${apps.length > 0 ? apps.map((a, idx) => `
+                    <label style="display:flex; align-items:center; gap:10px; font-size:13px; color:#fff; cursor:pointer;">
+                      <input type="checkbox" name="reseller_apps" value="${a.id}" ${idx === 0 ? 'checked' : ''} style="accent-color:#58dff7; width:16px; height:16px;" />
+                      <span><strong>${a.name}</strong> <span style="color:#8c9db8; font-size:11px;">(App #${a.id})</span></span>
+                    </label>
+                  `).join('') : '<div style="color:#ef4444; font-size:12px; padding:4px;">No applications created yet. Please create an application first.</div>'}
+                </div>
               </div>
 
               <div>
                 <label style="font-size:12px; font-weight:600; color:#929292; display:block; margin-bottom:6px;">Username</label>
-                <input type="text" id="reseller-username" class="form-control" placeholder="Enter reseller username" required style="background:#18181b; border:1px solid #27272a; color:#fff;" />
+                <input type="text" id="reseller-username" class="form-control" placeholder="Enter reseller username" required />
               </div>
 
               <div>
                 <label style="font-size:12px; font-weight:600; color:#929292; display:block; margin-bottom:6px;">Email Address</label>
-                <input type="email" id="reseller-email" class="form-control" placeholder="Enter reseller email" required style="background:#18181b; border:1px solid #27272a; color:#fff;" />
+                <input type="email" id="reseller-email" class="form-control" placeholder="Enter reseller email" required />
               </div>
 
               <div>
                 <label style="font-size:12px; font-weight:600; color:#929292; display:block; margin-bottom:6px;">Password</label>
-                <input type="password" id="reseller-password" class="form-control" placeholder="Enter secure password" required style="background:#18181b; border:1px solid #27272a; color:#fff;" />
+                <input type="password" id="reseller-password" class="form-control" placeholder="Enter secure password" required />
               </div>
 
-              <!-- Expiry Toggle Switch -->
-              <div style="background:#18181b; border:1px solid #27272a; border-radius:8px; padding:12px 14px; display:flex; justify-content:space-between; align-items:center;">
+              <div style="background:#0b1c31; border:1px solid rgba(150,220,255,0.18); border-radius:8px; padding:12px 14px; display:flex; justify-content:space-between; align-items:center;">
                 <div>
                   <div style="font-size:13px; font-weight:600; color:#fff;">Expiry Date</div>
-                  <div style="font-size:11px; color:#71717a;">Set custom expiration or permanent</div>
+                  <div style="font-size:11px; color:#8c9db8;">Set custom expiration or permanent</div>
                 </div>
-                <input type="date" id="reseller-expiry" class="form-control" style="width:160px; background:#121214; border:1px solid #3f3f46; color:#fff; font-size:12px;" />
+                <input type="date" id="reseller-expiry" class="form-control" style="width:160px; font-size:12px;" />
               </div>
 
-              <!-- Key Balance Toggle Switch (Image 9) -->
-              <div style="background:#18181b; border:1px solid #27272a; border-radius:8px; padding:12px 14px;">
-                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+              <div style="background:#0b1c31; border:1px solid rgba(150,220,255,0.18); border-radius:8px; padding:12px 14px;">
+                <div style="display:flex; justify-content:space-between; align-items:center;">
                   <div>
                     <div style="font-size:13px; font-weight:600; color:#fff;">Key Balance</div>
-                    <div style="font-size:11px; color:#71717a;">Grant starting license vending quota</div>
+                    <div style="font-size:11px; color:#8c9db8;">Grant starting license vending quota</div>
                   </div>
-                  <input type="number" id="reseller-keys" class="form-control" value="100" min="0" style="width:120px; background:#121214; border:1px solid #3f3f46; color:#fff; font-weight:700;" />
+                  <input type="number" id="reseller-keys" class="form-control" value="100" min="0" style="width:120px; font-weight:700;" />
                 </div>
               </div>
 
-              <!-- Solid White Continue Button (Image 9) -->
-              <button type="submit" style="background:#ffffff; color:#000000; font-weight:700; width:100%; padding:13px; border-radius:8px; border:none; cursor:pointer; font-size:14px; margin-top:6px; transition:opacity 0.15s;" onmouseover="this.style.opacity='0.9'" onmouseout="this.style.opacity='1'">
+              <button type="submit" class="btn btn-primary" style="width:100%; padding:13px; border-radius:8px; font-weight:700; font-size:14px; margin-top:6px;">
                 Continue
               </button>
             </div>
@@ -5003,7 +5035,11 @@ const ZenithApp = {
   },
 
   async submitCreateReseller() {
-    const appId = document.getElementById('reseller-app-id').value;
+    const appCheckboxes = document.querySelectorAll('input[name="reseller_apps"]:checked');
+    const appId = Array.from(appCheckboxes).map(cb => cb.value).join(',');
+    if (!appId) {
+      return this.showToast('Please select at least one application for the reseller', 'warning');
+    }
     const username = document.getElementById('reseller-username').value.trim();
     const email = document.getElementById('reseller-email').value.trim();
     const password = document.getElementById('reseller-password').value;
