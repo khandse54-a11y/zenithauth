@@ -22,18 +22,33 @@ const {
 const crypto = require('crypto');
 const { db, generateKey, hashPassword, generateAppSecret } = require('./database');
 
-// Active Bot State
-let clientInstance = null;
-let currentToken = null;
-let botStatus = {
-  online: false,
-  connecting: false,
-  user: null,
-  ping: 0,
-  servers: 0,
-  error: null,
-  startedAt: null
-};
+// Active Bot Instances (Keyed by userId so every Seller can run their own bot independently)
+const botInstances = new Map();
+
+function createDefaultBotStatus() {
+  return {
+    online: false,
+    connecting: false,
+    user: null,
+    ping: 0,
+    servers: 0,
+    error: null,
+    startedAt: null
+  };
+}
+
+function getOrCreateBotEntry(userId) {
+  const key = Number(userId) || getBotOwnerUserId();
+  if (!botInstances.has(key)) {
+    botInstances.set(key, {
+      userId: key,
+      client: null,
+      token: null,
+      status: createDefaultBotStatus()
+    });
+  }
+  return botInstances.get(key);
+}
 
 // Default styling
 const EMBED_COLOR = 0x5865F2; // Discord Blurple
@@ -314,20 +329,13 @@ function getBotOwnerUserId() {
  * Fetch available applications strictly isolated to the bot owner's account,
  * filtering out dummy/internal test applications.
  */
-function getAvailableApplications() {
-  const ownerUserId = getBotOwnerUserId();
+function getAvailableApplications(explicitOwnerUserId = null) {
+  const ownerUserId = Number(explicitOwnerUserId) || getBotOwnerUserId();
   let apps = [];
   try {
     apps = db.prepare("SELECT id, name, version, status, owner_id FROM applications WHERE user_id = ? AND name NOT LIKE 'Default App%' ORDER BY id ASC").all(ownerUserId);
   } catch (err) {
     console.error('[Zenith Discord Bot] Error loading apps for owner user:', err.message);
-  }
-
-  // If user currently has no named apps, query non-default active apps across system
-  if (!apps || apps.length === 0) {
-    try {
-      apps = db.prepare("SELECT id, name, version, status, owner_id FROM applications WHERE name NOT LIKE 'Default App%' ORDER BY id ASC").all();
-    } catch {}
   }
 
   // Fallback to user's apps even if default
@@ -343,17 +351,19 @@ function getAvailableApplications() {
 /**
  * Resolve target application for a command
  */
-function resolveApplication(appParam, guildId, channelId) {
-  const ownerUserId = getBotOwnerUserId();
+function resolveApplication(appParam, guildId, channelId, explicitOwnerUserId = null) {
+  const ownerUserId = Number(explicitOwnerUserId) || getBotOwnerUserId();
 
   // 1. Direct param (by numeric ID or by Name)
   if (appParam) {
     const numId = parseInt(appParam, 10);
     if (!isNaN(numId)) {
-      const byId = db.prepare('SELECT * FROM applications WHERE id = ?').get(numId);
+      const byId = db.prepare('SELECT * FROM applications WHERE id = ? AND user_id = ?').get(numId, ownerUserId)
+        || db.prepare('SELECT * FROM applications WHERE id = ?').get(numId);
       if (byId) return byId;
     }
-    const byName = db.prepare("SELECT * FROM applications WHERE lower(name) = lower(?) AND name NOT LIKE 'Default App%'").get(appParam);
+    const byName = db.prepare("SELECT * FROM applications WHERE lower(name) = lower(?) AND user_id = ? AND name NOT LIKE 'Default App%'").get(appParam, ownerUserId)
+      || db.prepare("SELECT * FROM applications WHERE lower(name) = lower(?) AND name NOT LIKE 'Default App%'").get(appParam);
     if (byName) return byName;
   }
 
@@ -389,26 +399,38 @@ function resolveApplication(appParam, guildId, channelId) {
 }
 
 /**
- * Start the Discord Bot instance
+ * Start a Discord Bot instance for a specific Seller/Owner userId
  */
-async function startBot(token, clientId = null) {
-  if (botStatus.online && clientInstance) {
-    return { success: true, message: 'Discord Bot is already running online.', status: getBotStatus() };
+async function startBot(userIdOrToken, tokenOrClientId = null, clientIdMaybe = null) {
+  let ownerUserId = getBotOwnerUserId();
+  let token = userIdOrToken;
+  let clientId = tokenOrClientId;
+
+  if (typeof userIdOrToken === 'number' || (typeof userIdOrToken === 'string' && /^\d+$/.test(userIdOrToken.trim()))) {
+    ownerUserId = Number(userIdOrToken);
+    token = tokenOrClientId;
+    clientId = clientIdMaybe;
   }
 
+  const entry = getOrCreateBotEntry(ownerUserId);
   const cleanToken = (token || '').trim();
-  if (!cleanToken) {
-    return { success: false, message: 'Discord Bot Token is empty. Please enter a valid token.', status: getBotStatus() };
+
+  if (entry.status.online && entry.client && entry.token === cleanToken) {
+    return { success: true, message: 'Discord Bot is already running online.', status: getBotStatus(ownerUserId) };
   }
 
-  botStatus.connecting = true;
-  botStatus.error = null;
-  currentToken = cleanToken;
+  if (!cleanToken) {
+    return { success: false, message: 'Discord Bot Token is empty. Please enter a valid token.', status: getBotStatus(ownerUserId) };
+  }
+
+  entry.status.connecting = true;
+  entry.status.error = null;
+  entry.token = cleanToken;
 
   try {
-    if (clientInstance) {
-      try { clientInstance.destroy(); } catch {}
-      clientInstance = null;
+    if (entry.client) {
+      try { entry.client.destroy(); } catch {}
+      entry.client = null;
     }
 
     const client = new Client({
@@ -420,23 +442,23 @@ async function startBot(token, clientId = null) {
     });
 
     client.on('ready', async () => {
-      botStatus.online = true;
-      botStatus.connecting = false;
-      botStatus.user = {
+      entry.status.online = true;
+      entry.status.connecting = false;
+      entry.status.user = {
         tag: client.user.tag,
         id: client.user.id,
         avatar: client.user.displayAvatarURL()
       };
-      botStatus.ping = client.ws.ping;
-      botStatus.servers = client.guilds.cache.size;
-      botStatus.error = null;
-      botStatus.startedAt = new Date().toISOString();
+      entry.status.ping = client.ws.ping;
+      entry.status.servers = client.guilds.cache.size;
+      entry.status.error = null;
+      entry.status.startedAt = new Date().toISOString();
 
-      console.log(`[Zenith Discord Bot] Logged in successfully as ${client.user.tag} (ID: ${client.user.id})`);
+      console.log(`[Zenith Discord Bot][User ${ownerUserId}] Logged in as ${client.user.tag} (ID: ${client.user.id})`);
 
-      // Update database status
+      // Update database status for this user's bot
       try {
-        db.prepare(`UPDATE integrations SET status = 'online', bot_username = ?, last_error = '', updated_at = datetime('now') WHERE type = 'discord_bot'`).run(client.user.tag);
+        db.prepare(`UPDATE integrations SET status = 'online', bot_username = ?, last_error = '', updated_at = datetime('now') WHERE type = 'discord_bot' AND user_id = ?`).run(client.user.tag, ownerUserId);
       } catch {}
 
       // Register Slash Commands globally
@@ -445,26 +467,26 @@ async function startBot(token, clientId = null) {
         const commands = buildSlashCommands().map(c => c.toJSON());
         const targetId = clientId || client.user.id;
 
-        console.log(`[Zenith Discord Bot] Registering ${commands.length} application (/) commands...`);
+        console.log(`[Zenith Discord Bot][User ${ownerUserId}] Registering ${commands.length} application (/) commands...`);
         await rest.put(Routes.applicationCommands(targetId), { body: commands });
-        console.log(`[Zenith Discord Bot] Successfully registered all ${commands.length} application commands!`);
+        console.log(`[Zenith Discord Bot][User ${ownerUserId}] Registered ${commands.length} application commands!`);
       } catch (cmdErr) {
-        console.error('[Zenith Discord Bot] Error registering application commands:', cmdErr.message);
+        console.error(`[Zenith Discord Bot][User ${ownerUserId}] Error registering commands:`, cmdErr.message);
       }
     });
 
     client.on('error', (err) => {
-      console.error('[Zenith Discord Bot] Client error:', err);
-      botStatus.error = err.message;
+      console.error(`[Zenith Discord Bot][User ${ownerUserId}] Client error:`, err);
+      entry.status.error = err.message;
       try {
-        db.prepare(`UPDATE integrations SET last_error = ?, updated_at = datetime('now') WHERE type = 'discord_bot'`).run(err.message);
+        db.prepare(`UPDATE integrations SET last_error = ?, updated_at = datetime('now') WHERE type = 'discord_bot' AND user_id = ?`).run(err.message, ownerUserId);
       } catch {}
     });
 
     client.on('disconnect', () => {
-      botStatus.online = false;
-      botStatus.connecting = false;
-      console.log('[Zenith Discord Bot] Client disconnected.');
+      entry.status.online = false;
+      entry.status.connecting = false;
+      console.log(`[Zenith Discord Bot][User ${ownerUserId}] Client disconnected.`);
     });
 
     // Handle Autocomplete Interactions
@@ -473,7 +495,7 @@ async function startBot(token, clientId = null) {
         if (interaction.isAutocomplete()) {
           const focused = interaction.options.getFocused(true);
           if (focused.name === 'app') {
-            const apps = getAvailableApplications();
+            const apps = getAvailableApplications(ownerUserId);
             const filterVal = (focused.value || '').toLowerCase();
             const filtered = apps.filter(a => a.name.toLowerCase().includes(filterVal) || String(a.id).includes(filterVal));
             const choices = filtered.map(a => ({ name: `${a.name} (ID: ${a.id})`, value: String(a.id) }));
@@ -484,102 +506,120 @@ async function startBot(token, clientId = null) {
 
         // Handle Button Interactions (Free Trial Panel)
         if (interaction.isButton()) {
-          await handleButtonInteraction(interaction);
+          await handleButtonInteraction(interaction, ownerUserId);
           return;
         }
 
         // Handle Select Menu Interactions (Select Application)
         if (interaction.isStringSelectMenu()) {
-          await handleSelectMenuInteraction(interaction);
+          await handleSelectMenuInteraction(interaction, ownerUserId);
           return;
         }
 
         // Handle Slash Commands
         if (interaction.isChatInputCommand()) {
-          await handleSlashCommand(interaction);
+          await handleSlashCommand(interaction, ownerUserId, client);
           return;
         }
       } catch (interErr) {
-        console.error('[Zenith Discord Bot] Interaction error:', interErr);
+        console.error(`[Zenith Discord Bot][User ${ownerUserId}] Interaction error:`, interErr);
         if (!interaction.replied && !interaction.deferred) {
           await interaction.reply({ content: `❌ Error processing request: ${interErr.message}`, ephemeral: true }).catch(() => {});
         }
       }
     });
 
-    clientInstance = client;
+    entry.client = client;
     await client.login(cleanToken);
 
     return {
       success: true,
       message: 'Discord Bot login initiated successfully.',
-      status: getBotStatus()
+      status: getBotStatus(ownerUserId)
     };
   } catch (err) {
-    botStatus.online = false;
-    botStatus.connecting = false;
-    botStatus.error = err.message;
-    console.error('[Zenith Discord Bot] Login failed:', err.message);
+    entry.status.online = false;
+    entry.status.connecting = false;
+    entry.status.error = err.message;
+    console.error(`[Zenith Discord Bot][User ${ownerUserId}] Login failed:`, err.message);
 
     try {
-      db.prepare(`UPDATE integrations SET status = 'error', last_error = ?, updated_at = datetime('now') WHERE type = 'discord_bot'`).run(err.message);
+      db.prepare(`UPDATE integrations SET status = 'error', last_error = ?, updated_at = datetime('now') WHERE type = 'discord_bot' AND user_id = ?`).run(err.message, ownerUserId);
     } catch {}
 
     return {
       success: false,
       message: `Failed to connect Discord Bot: ${err.message}`,
-      status: getBotStatus()
+      status: getBotStatus(ownerUserId)
     };
   }
 }
 
 /**
- * Stop the Discord Bot
+ * Stop the Discord Bot for a specific userId
  */
-function stopBot() {
-  if (clientInstance) {
-    try {
-      clientInstance.destroy();
-    } catch {}
-    clientInstance = null;
+function stopBot(userId = null) {
+  const ownerUserId = Number(userId) || getBotOwnerUserId();
+  const entry = botInstances.get(ownerUserId);
+
+  if (entry) {
+    if (entry.client) {
+      try {
+        entry.client.destroy();
+      } catch {}
+      entry.client = null;
+    }
+    entry.status.online = false;
+    entry.status.connecting = false;
+    entry.status.user = null;
+    entry.status.error = null;
   }
-  botStatus.online = false;
-  botStatus.connecting = false;
-  botStatus.user = null;
-  botStatus.error = null;
 
   try {
-    db.prepare(`UPDATE integrations SET status = 'offline', updated_at = datetime('now') WHERE type = 'discord_bot'`).run();
+    db.prepare(`UPDATE integrations SET status = 'offline', updated_at = datetime('now') WHERE type = 'discord_bot' AND user_id = ?`).run(ownerUserId);
   } catch {}
 
-  console.log('[Zenith Discord Bot] Bot stopped by administrator.');
-  return { success: true, message: 'Discord Bot disconnected.', status: getBotStatus() };
+  console.log(`[Zenith Discord Bot][User ${ownerUserId}] Bot stopped.`);
+  return { success: true, message: 'Discord Bot disconnected.', status: getBotStatus(ownerUserId) };
 }
 
 /**
- * Get live bot status
+ * Get live bot status for a specific userId
  */
-function getBotStatus() {
+function getBotStatus(userId = null) {
+  const ownerUserId = Number(userId) || getBotOwnerUserId();
+  const entry = botInstances.get(ownerUserId);
+  if (!entry) {
+    return createDefaultBotStatus();
+  }
   return {
-    online: botStatus.online,
-    connecting: botStatus.connecting,
-    user: botStatus.user,
-    ping: clientInstance && clientInstance.ws ? clientInstance.ws.ping : 0,
-    servers: clientInstance && clientInstance.guilds ? clientInstance.guilds.cache.size : 0,
-    error: botStatus.error,
-    startedAt: botStatus.startedAt
+    online: entry.status.online,
+    connecting: entry.status.connecting,
+    user: entry.status.user,
+    ping: entry.client && entry.client.ws ? entry.client.ws.ping : 0,
+    servers: entry.client && entry.client.guilds ? entry.client.guilds.cache.size : 0,
+    error: entry.status.error,
+    startedAt: entry.status.startedAt
   };
 }
 
 /**
- * Auto-start Discord bot if enabled in database
+ * Auto-start all enabled Discord bots configured in database (one per seller/user)
  */
 async function autoStartIfConfigured() {
   try {
-    const item = db.prepare(`SELECT * FROM integrations WHERE type = 'discord_bot' ORDER BY id DESC LIMIT 1`).get();
-    if (item && item.enabled && item.bot_token && item.bot_token.trim().length > 10) {
-      console.log('[Zenith Discord Bot] Auto-starting configured Discord Bot...');
-      await startBot(item.bot_token, item.client_id);
+    const items = db.prepare(`SELECT * FROM integrations WHERE type = 'discord_bot' AND enabled = 1 AND bot_token != '' ORDER BY id DESC`).all();
+    const seenUsers = new Set();
+    for (const item of items) {
+      const uid = item.user_id || getBotOwnerUserId();
+      if (seenUsers.has(uid)) continue;
+      if (item.bot_token && item.bot_token.trim().length > 10) {
+        seenUsers.add(uid);
+        console.log(`[Zenith Discord Bot] Auto-starting Discord Bot for user ${uid}...`);
+        startBot(uid, item.bot_token, item.client_id).catch(err => {
+          console.error(`[Zenith Discord Bot] Auto-start failed for user ${uid}:`, err.message);
+        });
+      }
     }
   } catch (err) {
     console.error('[Zenith Discord Bot] Auto-start check failed:', err.message);
@@ -589,7 +629,7 @@ async function autoStartIfConfigured() {
 /**
  * Button Handler for Free Key / Free User Panel
  */
-async function handleButtonInteraction(interaction) {
+async function handleButtonInteraction(interaction, ownerUserId = null) {
   const { customId, guildId, user } = interaction;
 
   // Check if claims are enabled
@@ -703,7 +743,7 @@ async function handleButtonInteraction(interaction) {
 /**
  * Handle Application Selection Menu Interaction
  */
-async function handleSelectMenuInteraction(interaction) {
+async function handleSelectMenuInteraction(interaction, ownerUserId = null) {
   if (interaction.customId === 'select_active_app') {
     const selectedAppId = parseInt(interaction.values[0], 10);
     const app = db.prepare('SELECT * FROM applications WHERE id = ?').get(selectedAppId);
@@ -743,8 +783,10 @@ async function handleSelectMenuInteraction(interaction) {
 /**
  * Main Slash Commands Router
  */
-async function handleSlashCommand(interaction) {
+async function handleSlashCommand(interaction, ownerUserId = null, botClient = null) {
   const { commandName, options, guildId, channelId, user, guild } = interaction;
+  const activeOwnerId = Number(ownerUserId) || getBotOwnerUserId();
+  const activeClient = botClient || interaction.client;
 
   // --- 1. /help ---
   if (commandName === 'help') {
@@ -789,7 +831,7 @@ async function handleSlashCommand(interaction) {
 
   // --- 2. /ping ---
   if (commandName === 'ping') {
-    const wsPing = clientInstance ? clientInstance.ws.ping : 0;
+    const wsPing = activeClient && activeClient.ws ? activeClient.ws.ping : 0;
     const appsCount = db.prepare('SELECT count(*) as c FROM applications').get().c;
     const usersCount = db.prepare('SELECT count(*) as c FROM app_users').get().c;
     const keysCount = db.prepare('SELECT count(*) as c FROM licenses').get().c;
@@ -814,7 +856,7 @@ async function handleSlashCommand(interaction) {
   if (commandName === 'selectapp') {
     const appArg = options.getString('app');
     if (appArg) {
-      const app = resolveApplication(appArg, guildId, channelId);
+      const app = resolveApplication(appArg, guildId, channelId, activeOwnerId);
       if (!app) return interaction.reply({ content: '❌ Application not found.', ephemeral: true });
 
       const existing = db.prepare('SELECT id FROM bot_bindings WHERE channel_id = ?').get(channelId);
@@ -835,7 +877,7 @@ async function handleSlashCommand(interaction) {
     }
 
     // Show interactive select menu dropdown
-    const allApps = getAvailableApplications();
+    const allApps = getAvailableApplications(activeOwnerId);
     if (allApps.length === 0) {
       return interaction.reply({ content: '❌ No applications exist yet. Create one in dashboard or via `/add-application`.', ephemeral: true });
     }
@@ -872,7 +914,7 @@ async function handleSlashCommand(interaction) {
     const days = options.getInteger('days') || 30;
     const note = options.getString('note') || 'Generated via Discord Bot';
 
-    const app = resolveApplication(appArg, guildId, channelId);
+    const app = resolveApplication(appArg, guildId, channelId, activeOwnerId);
     if (!app) return interaction.reply({ content: '❌ No active application found.', ephemeral: true });
 
     const key = generateKey('ZENITH', 16);
@@ -963,7 +1005,7 @@ async function handleSlashCommand(interaction) {
   // --- 8. /deletealluser ---
   if (commandName === 'deletealluser') {
     const appArg = options.getString('app');
-    const app = resolveApplication(appArg, guildId, channelId);
+    const app = resolveApplication(appArg, guildId, channelId, activeOwnerId);
 
     let count = 0;
     if (app) {
@@ -1070,9 +1112,9 @@ async function handleSlashCommand(interaction) {
 
   // --- 10. /listservers ---
   if (commandName === 'listservers') {
-    if (!clientInstance) return interaction.reply({ content: '❌ Bot is offline.', ephemeral: true });
+    if (!activeClient) return interaction.reply({ content: '❌ Bot is offline.', ephemeral: true });
 
-    const guilds = clientInstance.guilds.cache.map(g => `• **${g.name}** (ID: \`${g.id}\` • \`${g.memberCount}\` members)`);
+    const guilds = activeClient.guilds.cache.map(g => `• **${g.name}** (ID: \`${g.id}\` • \`${g.memberCount}\` members)`);
     const serverList = guilds.length > 0 ? guilds.slice(0, 25).join('\n') : 'No servers connected.';
 
     return interaction.reply({
@@ -1080,7 +1122,7 @@ async function handleSlashCommand(interaction) {
         new EmbedBuilder()
           .setColor(EMBED_COLOR)
           .setTitle('🌐 Authorized Servers / Guilds')
-          .setDescription(`Connected to **${clientInstance.guilds.cache.size}** Discord Server(s):\n\n${serverList}`)
+          .setDescription(`Connected to **${activeClient.guilds.cache.size}** Discord Server(s):\n\n${serverList}`)
           .setFooter({ text: 'Zenith Auth Multi-Server Mesh' })
       ]
     });
@@ -1096,8 +1138,8 @@ async function handleSlashCommand(interaction) {
       await guild.members.me.setNickname(nickname).catch(() => {});
       responseMsg += `\n• Nickname set to **${nickname}**`;
     }
-    if (avatarUrl && clientInstance) {
-      await clientInstance.user.setAvatar(avatarUrl).catch(e => {
+    if (avatarUrl && activeClient) {
+      await activeClient.user.setAvatar(avatarUrl).catch(e => {
         responseMsg += `\n• Avatar update failed: ${e.message}`;
       });
       responseMsg += `\n• Global Avatar updated`;
@@ -1160,7 +1202,7 @@ async function handleSlashCommand(interaction) {
     const ch = options.getChannel('channel') || interaction.channel;
     const displayName = options.getString('display_name') || 'Default Vendor';
 
-    const app = resolveApplication(appArg, guildId, ch.id);
+    const app = resolveApplication(appArg, guildId, ch.id, activeOwnerId);
     if (!app) return interaction.reply({ content: '❌ No application found.', ephemeral: true });
 
     db.prepare(`
@@ -1249,7 +1291,7 @@ async function handleSlashCommand(interaction) {
     const days = options.getInteger('days') || 1;
     const targetChannel = options.getChannel('channel') || interaction.channel;
 
-    const app = resolveApplication(appArg, guildId, targetChannel.id);
+    const app = resolveApplication(appArg, guildId, targetChannel.id, activeOwnerId);
     if (!app) return interaction.reply({ content: '❌ No application found.', ephemeral: true });
 
     const embed = new EmbedBuilder()
@@ -1332,7 +1374,7 @@ async function handleSlashCommand(interaction) {
     const clientName = options.getString('client-name') || 'Customer';
     const appArg = options.getString('app');
 
-    const app = resolveApplication(appArg, guildId, channelId);
+    const app = resolveApplication(appArg, guildId, channelId, activeOwnerId);
     if (!app) return interaction.reply({ content: '❌ No application found.', ephemeral: true });
 
     const existing = db.prepare('SELECT id FROM app_users WHERE app_id = ? AND lower(username) = lower(?)').get(app.id, username);
@@ -1384,7 +1426,7 @@ async function handleSlashCommand(interaction) {
     const note = options.getString('note') || 'Created via Discord Bot';
     const appArg = options.getString('app');
 
-    const app = resolveApplication(appArg, guildId, channelId);
+    const app = resolveApplication(appArg, guildId, channelId, activeOwnerId);
     if (!app) return interaction.reply({ content: '❌ No application found.', ephemeral: true });
 
     let plan = db.prepare('SELECT id FROM subscription_plans WHERE app_id = ? AND level = ? LIMIT 1').get(app.id, level);
@@ -1428,7 +1470,7 @@ async function handleSlashCommand(interaction) {
   if (commandName === 'hwid-reset') {
     const username = options.getString('username').trim();
     const appArg = options.getString('app');
-    const app = resolveApplication(appArg, guildId, channelId);
+    const app = resolveApplication(appArg, guildId, channelId, activeOwnerId);
 
     const targetUser = db.prepare('SELECT * FROM app_users WHERE lower(username) = lower(?) AND app_id = ?').get(username, app.id);
     if (!targetUser) {
@@ -1452,7 +1494,7 @@ async function handleSlashCommand(interaction) {
   if (commandName === 'delete-user') {
     const username = options.getString('username').trim();
     const appArg = options.getString('app');
-    const app = resolveApplication(appArg, guildId, channelId);
+    const app = resolveApplication(appArg, guildId, channelId, activeOwnerId);
 
     const targetUser = db.prepare('SELECT * FROM app_users WHERE lower(username) = lower(?) AND app_id = ?').get(username, app.id);
     if (!targetUser) {
