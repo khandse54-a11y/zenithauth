@@ -796,15 +796,39 @@ function isAuthorizedBotOrServerOwner(interaction, activeOwnerId) {
   return false;
 }
 
+function hasAssignedSellerRole(interaction) {
+  if (!interaction.guild || !interaction.member || !interaction.member.roles) return false;
+  try {
+    const channelBinds = db.prepare("SELECT role_id FROM bot_bindings WHERE channel_id = ? AND role_id IS NOT NULL AND role_id != ''").all(interaction.channelId);
+    const guildBinds = channelBinds.length > 0
+      ? channelBinds
+      : db.prepare("SELECT role_id FROM bot_bindings WHERE guild_id = ? AND role_id IS NOT NULL AND role_id != ''").all(interaction.guildId);
+    for (const b of guildBinds) {
+      if (b.role_id && interaction.member.roles.cache && interaction.member.roles.cache.has(b.role_id)) {
+        return true;
+      }
+    }
+  } catch {}
+  return false;
+}
+
+const SELLER_ROLE_COMMANDS = new Set([
+  'create-user', 'create-license', 'hwid-reset', 'delete-user', 'delete-license', 'selectapp'
+]);
+
 async function handleSlashCommand(interaction, ownerUserId = null, botClient = null) {
   const { commandName, options, guildId, channelId, user, guild } = interaction;
   const activeOwnerId = Number(ownerUserId) || getBotOwnerUserId();
   const activeClient = botClient || interaction.client;
 
   if (commandName !== 'help' && commandName !== 'ping') {
-    if (!isAuthorizedBotOrServerOwner(interaction, activeOwnerId)) {
+    const isOwner = isAuthorizedBotOrServerOwner(interaction, activeOwnerId);
+    const isSellerRole = SELLER_ROLE_COMMANDS.has(commandName) && hasAssignedSellerRole(interaction);
+    if (!isOwner && !isSellerRole) {
       return interaction.reply({
-        content: '❌ **Access Denied:** Only the **Server Owner** or configured **Bot Owner ID** can use this command.',
+        content: SELLER_ROLE_COMMANDS.has(commandName)
+          ? '❌ **Access Denied:** Only the **Server Owner**, **Bot Owner ID**, or users with the **Assigned Role** can use this command.'
+          : '❌ **Access Denied:** Only the **Server Owner** or configured **Bot Owner ID** can use this command.',
         ephemeral: true
       });
     }
